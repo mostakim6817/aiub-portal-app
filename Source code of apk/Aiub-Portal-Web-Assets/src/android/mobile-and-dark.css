@@ -1,0 +1,2022 @@
+/* ============================================================================
+   AIUB Portal+ — CSS Theme Tokens, Mobile WebView Responsiveness & Dark Mode
+   Light mode preserves 100% of AIUB Portal+'s original visual design.
+   ========================================================================== */
+
+:root {
+  --aiub-nav-bg: linear-gradient(180deg, #f8fafc 0%, #e0e7ff 100%);
+  --aiub-nav-border: #1a73c8;
+  --aiub-card-bg: #ffffff;
+  --aiub-card-soft: #f8fafc;
+  --aiub-card-tint: #eff6ff;
+  --aiub-card-alpha: rgba(255, 255, 255, 0.88);
+  --aiub-card-alpha-mid: rgba(255, 255, 255, 0.7);
+  --aiub-glass-bg: rgba(255, 255, 255, 0.88);
+  --aiub-glass-border: rgba(255, 255, 255, 0.4);
+  --aiub-border: #e2e8f0;
+  --aiub-border-soft: #f1f5f9;
+  --aiub-border-blue: #dbeafe;
+  --aiub-divider: rgba(0, 0, 0, 0.05);
+  --aiub-text: #0f172a;
+  --aiub-text-body: #374151;
+  --aiub-text-sub: #475569;
+  --aiub-text-muted: #64748b;
+  --aiub-heading: #1e3a8a;
+  --aiub-heading-alt: #1e3a5f;
+  --aiub-link: #1a73c8;
+  --aiub-link-hover: #0d47a1;
+  --aiub-pill-bg: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  --aiub-pill-bg-hover: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+  --aiub-pill-border: #bfdbfe;
+  --aiub-pill-border-hover: #93c5fd;
+  --aiub-pill-text: #1e40af;
+  --aiub-pill-icon: #2563eb;
+  --aiub-row-even: rgba(240, 247, 255, 0.7);
+  --aiub-row-odd: rgba(248, 250, 252, 0.7);
+  --aiub-row-hover: rgba(219, 234, 254, 0.9);
+  --aiub-expanded-bg: rgba(37, 99, 235, 0.15);
+  --aiub-hover-bg: rgba(59, 130, 246, 0.1);
+  --aiub-thead-bg: #eef2f9;
+  --aiub-thead-text: #334669;
+  --aiub-cur-core-bg: #f0f9ff;
+  --aiub-cur-core-head: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+  --aiub-cur-elec-bg: #faf5ff;
+  --aiub-cur-elec-head: linear-gradient(135deg, #ede9fe 0%, #c4b5fd 100%);
+  --aiub-cur-header-bg: linear-gradient(135deg, #f0f9ff 0%, #faf5ff 100%);
+  --aiub-cur-header-border: #e0e7ff;
+}
+
+html.apdm-dark {
+  --aiub-nav-bg: linear-gradient(180deg, #101724 0%, #151c28 100%);
+  --aiub-nav-border: #1e6fbb;
+  --aiub-card-bg: #151c28;
+  --aiub-card-soft: #1a2231;
+  --aiub-card-tint: #1b2638;
+  --aiub-card-alpha: rgba(21, 28, 40, 0.94);
+  --aiub-card-alpha-mid: rgba(26, 34, 49, 0.85);
+  --aiub-glass-bg: rgba(21, 28, 40, 0.96);
+  --aiub-glass-border: #2a3547;
+  --aiub-border: #2a3547;
+  --aiub-border-soft: #222c3d;
+  --aiub-border-blue: #2a3a54;
+  --aiub-divider: rgba(255, 255, 255, 0.08);
+  --aiub-text: #e7ecf3;
+  --aiub-text-body: #d3dce8;
+  --aiub-text-sub: #b7c2d2;
+  --aiub-text-muted: #8b9aad;
+  --aiub-heading: #93c5fd;
+  --aiub-heading-alt: #e7ecf3;
+  --aiub-link: #64b5f6;
+  --aiub-link-hover: #93c5fd;
+  --aiub-pill-bg: linear-gradient(135deg, #1a2436 0%, #1e2c44 100%);
+  --aiub-pill-bg-hover: linear-gradient(135deg, #223048 0%, #273957 100%);
+  --aiub-pill-border: #2f4364;
+  --aiub-pill-border-hover: #426191;
+  --aiub-pill-text: #93c5fd;
+  --aiub-pill-icon: #64b5f6;
+  --aiub-row-even: #1a2231;
+  --aiub-row-odd: #161e2b;
+  --aiub-row-hover: #222e42;
+  --aiub-expanded-bg: rgba(59, 130, 246, 0.16);
+  --aiub-hover-bg: rgba(59, 130, 246, 0.12);
+  --aiub-thead-bg: #1a2231;
+  --aiub-thead-text: #b7c2d2;
+  --aiub-cur-core-bg: #151c28;
+  --aiub-cur-core-head: linear-gradient(135deg, #1a2436 0%, #1e2c44 100%);
+  --aiub-cur-elec-bg: #19182c;
+  --aiub-cur-elec-head: linear-gradient(135deg, #261e42 0%, #312554 100%);
+  --aiub-cur-header-bg: linear-gradient(135deg, #151c28 0%, #1a2436 100%);
+  --aiub-cur-header-border: #2a3547;
+}
+
+/* ---------------------------------------------------------------------------
+   1. Base Desktop Layout Helpers & Overflow Safety
+   ------------------------------------------------------------------------- */
+html,
+body {
+  max-width: 100% !important;
+  overflow-x: clip !important;
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+img,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+.aiub-plus-navbar,
+.aiub-plus-topbar,
+.aiub-plus-topbar .navbar-header,
+.aiub-plus-topbar .navbar-brand,
+.aiub-plus-topbar .navbar-collapse,
+.aiub-plus-topbar .navbar-nav,
+.aiub-plus-topbar .navbar-nav > li,
+.aiub-plus-topbar #noti_Button,
+.aiub-plus-topbar li.dropdown > a.dropdown-toggle,
+.aiub-plus-topbar a[href*="Logout"],
+.aiub-plus-notices-li {
+  height: 85px;
+  min-height: 85px;
+}
+
+.aiub-plus-topbar .navbar-nav > li > a {
+  height: 85px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.aiub-plus-quicknav {
+  display: flex;
+  float: left !important;
+}
+
+.aiub-plus-quicknav > li > a {
+  height: 85px !important;
+  display: flex !important;
+}
+
+.aiub-plus-welcome {
+  display: flex;
+}
+
+.aiub-plus-sidebar {
+  padding-left: 0;
+  padding-right: 12px;
+}
+
+@media (min-width: 992px) {
+  .aiub-sidebar-toggle-pill,
+  .aiub-unified-menu-btn,
+  .aiub-drawer-close-btn,
+  .aiub-drawer-menu-toggle,
+  .aiub-drawer-backdrop {
+    display: none !important;
+  }
+  #aiub-drawer-shell {
+    display: none !important;
+  }
+}
+
+.aiub-portal-legacy-toggle-row,
+.aiub-hidden-teams-alert,
+.aiub-hidden-home-item {
+  display: none !important;
+}
+
+.aiub-plus-topbar .navbar-brand.aiub-hide-mobile-brand {
+  display: none !important;
+}
+
+.aiub-unified-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 15;
+  width: 48px;
+  height: 48px;
+  margin: 0 4px 0 4px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid var(--aiub-border);
+  background: var(--aiub-card-soft);
+  color: var(--aiub-heading-alt);
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.aiub-unified-menu-btn:active {
+  transform: scale(0.95);
+}
+
+html.aiub-subpage-mode .aiub-plus-navbar,
+html.aiub-subpage-mode nav.navbar,
+html.aiub-subpage-mode .navbar-fixed-top,
+html.aiub-subpage-mode .aiub-portal-legacy-toggle-row {
+  display: none !important;
+}
+
+html,
+body {
+  padding-top: 0 !important;
+  margin-top: 0 !important;
+}
+
+.portal-body,
+#wrapper,
+#main-content {
+  margin-top: 0 !important;
+  padding-top: 2px !important;
+}
+
+@media (max-width: 991px) {
+  body > .container,
+  body > .container-fluid,
+  body > .row,
+  #wrapper > .container,
+  #wrapper > .container-fluid {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  .aiub-plus-navbar,
+  nav.navbar,
+  .navbar-fixed-top {
+    position: relative !important;
+    top: 0 !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+}
+
+html.aiub-subpage-mode body {
+  padding-top: 0 !important;
+}
+
+html.aiub-subpage-mode .portal-body,
+html.aiub-subpage-mode #main-content {
+  margin-top: 0 !important;
+  padding-top: 4px !important;
+}
+
+.aiub-drawer-shell {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483000 !important;
+  pointer-events: none !important;
+  display: block !important;
+}
+
+.aiub-drawer-shell.is-open {
+  pointer-events: auto !important;
+}
+
+html.aiub-drawer-active .aiub-unified-menu-btn {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.aiub-drawer-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(8, 15, 30, 0.56) !important;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  z-index: 2147483010 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.2s ease !important;
+}
+
+.aiub-drawer-backdrop.is-open {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+#aiub_custom_notices_dropdown {
+  position: absolute;
+  top: 77px;
+  right: 0;
+  width: min(380px, calc(100vw - 16px));
+}
+
+.aiub-plus-noti-panel {
+  min-width: 320px;
+  top: 85px;
+  background: var(--aiub-glass-bg) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid var(--aiub-glass-border) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.14) !important;
+  padding: 0 !important;
+  z-index: 9999 !important;
+}
+
+.aiub-plus-topbar .dropdown-menu {
+  top: 77px;
+  max-width: calc(100vw - 16px);
+}
+
+.aiub-reg-grid {
+  grid-template-columns: 1fr 270px;
+}
+
+.aiub-info-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.aiub-pay-row td {
+  background: var(--aiub-card-bg);
+  transition: background-color 0.15s ease;
+}
+.aiub-pay-row:hover td {
+  background: var(--aiub-card-soft);
+}
+
+.aiub-cur-modal-tr {
+  transition: background-color 0.2s ease;
+}
+.aiub-cur-modal-tr:hover td {
+  background: var(--aiub-card-soft) !important;
+}
+
+.aiub-modal-scroll,
+.aiub-native-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---------------------------------------------------------------------------
+   2. Mobile WebView Responsiveness
+   ------------------------------------------------------------------------- */
+@media (max-width: 991px) {
+  .container,
+  .container-fluid,
+  body > .container,
+  body > .container-fluid,
+  #wrapper,
+  .portal-body,
+  #main-content,
+  .margin5 {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: clip !important;
+  }
+
+  .container,
+  .container-fluid,
+  #main-content,
+  .portal-body {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+
+  .panel,
+  .panel-body,
+  .table-responsive {
+    max-width: 100% !important;
+  }
+
+  .panel-body {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  .portal-body > .row,
+  #main-content > .row,
+  #wrapper > .row {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  .portal-body > .row > [class*="col-"],
+  #main-content > .row > [class*="col-"],
+  #wrapper > .row > [class*="col-"] {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    width: 100% !important;
+    float: none !important;
+    min-width: 0 !important;
+  }
+
+  .portal-body .row,
+  #main-content .row {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  .portal-body [class*="col-"],
+  #main-content [class*="col-"] {
+    min-width: 0 !important;
+  }
+
+  .nav-tabs,
+  .pagination {
+    display: flex !important;
+    flex-wrap: wrap !important;
+  }
+
+  .aiub-plus-quicknav,
+  .aiub-plus-welcome {
+    display: none !important;
+  }
+
+  /* Neutralize Bootstrap row-offcanvas transform so fixed drawer spans full viewport */
+  .row-offcanvas,
+  .row-offcanvas.active,
+  .row-offcanvas-left,
+  .row-offcanvas-left.active {
+    position: static !important;
+    left: 0 !important;
+    right: 0 !important;
+    transform: none !important;
+  }
+
+  #aiub-drawer-shell > #navigation-bar,
+  #navigation-bar.aiub-plus-sidebar {
+    display: block !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    width: min(84vw, 310px) !important;
+    max-width: 310px !important;
+    height: 100vh !important;
+    min-height: 100vh !important;
+    float: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain;
+    z-index: 2147483640 !important;
+    background: var(--aiub-card-bg, #ffffff) !important;
+    color: var(--aiub-heading-alt, #0f172a) !important;
+    padding: 12px 10px 28px 10px !important;
+    margin: 0 !important;
+    box-shadow: 4px 0 28px rgba(0, 0, 0, 0.28) !important;
+    transform: translate3d(-105%, 0, 0) !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease !important;
+  }
+
+  #aiub-drawer-shell.is-open > #navigation-bar,
+  #navigation-bar.aiub-plus-sidebar.aiub-drawer-open {
+    display: block !important;
+    transform: translate3d(0, 0, 0) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  #aiub-drawer-shell #navigation-bar .panel-group,
+  #aiub-drawer-shell #navigation-bar .panel {
+    display: block !important;
+    position: relative !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
+  #aiub-drawer-shell #navigation-bar .panel-heading {
+    display: block !important;
+    position: relative !important;
+    height: auto !important;
+    z-index: 2 !important;
+  }
+
+  #aiub-drawer-shell #navigation-bar .panel-collapse:not(.aiub-acc-open) {
+    display: none !important;
+    height: auto !important;
+    position: static !important;
+  }
+
+  #aiub-drawer-shell #navigation-bar .panel-collapse.aiub-acc-open {
+    display: block !important;
+    position: static !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
+  .aiub-plus-sidebar .nav-profile-block {
+    padding: 12px 12px !important;
+    margin-bottom: 10px !important;
+  }
+
+  .aiub-reg-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .aiub-reg-fees {
+    position: static !important;
+  }
+
+  #main-content.aiub-profile-enhanced {
+    padding: 12px !important;
+  }
+
+  #main-content.aiub-profile-enhanced .row {
+    display: flex !important;
+    flex-direction: column-reverse !important;
+    gap: 12px !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  #main-content.aiub-profile-enhanced .col-md-8,
+  #main-content.aiub-profile-enhanced .col-md-4 {
+    width: 100% !important;
+    padding: 12px !important;
+  }
+
+  #main-content.aiub-profile-enhanced .col-md-4 img {
+    max-width: 124px !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .aiub-plus-navbar,
+  nav.navbar {
+    min-height: 48px !important;
+    height: auto !important;
+    margin-top: 0 !important;
+    margin-bottom: 6px !important;
+  }
+
+  .aiub-plus-topbar {
+    min-height: 52px !important;
+    height: auto !important;
+    flex-wrap: nowrap !important;
+    padding: 3px 4px !important;
+  }
+
+  .aiub-plus-topbar .navbar-header {
+    height: 50px !important;
+    min-height: 50px !important;
+    flex: 0 0 auto !important;
+    min-width: 0 !important;
+    gap: 4px !important;
+  }
+
+  .aiub-plus-topbar .navbar-brand {
+    display: none !important;
+  }
+
+  .aiub-plus-topbar .navbar-collapse {
+    height: 50px !important;
+    min-height: 50px !important;
+    padding: 0 2px 0 0 !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+  }
+
+  .aiub-plus-topbar .navbar-nav,
+  .aiub-plus-topbar .navbar-nav > li,
+  .aiub-plus-topbar .navbar-nav > li > a,
+  .aiub-plus-topbar #noti_Button,
+  .aiub-plus-topbar li.dropdown > a.dropdown-toggle,
+  .aiub-plus-topbar a[href*="Logout"] {
+    height: 50px !important;
+    min-height: 50px !important;
+  }
+
+  .aiub-plus-topbar #noti_Button > div,
+  .aiub-plus-topbar li.dropdown > a.dropdown-toggle,
+  .aiub-plus-topbar a[href*="Logout"] {
+    padding: 0 6px !important;
+  }
+
+  .aiub-plus-topbar #noti_Counter {
+    top: 6px !important;
+    right: 1px !important;
+  }
+
+  .aiub-plus-notices-li {
+    height: 50px !important;
+    min-height: 50px !important;
+    margin-right: 2px !important;
+  }
+
+  #aiub_custom_notices_btn {
+    height: 28px !important;
+    padding: 3px 9px !important;
+    gap: 4px !important;
+  }
+
+  #aiub_custom_notices_btn span {
+    font-size: 11px !important;
+  }
+
+  #aiub_custom_notices_dropdown,
+  .aiub-plus-noti-panel {
+    position: fixed !important;
+    top: 56px !important;
+    right: 8px !important;
+    left: 8px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    max-height: 68vh !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  .aiub-plus-topbar .dropdown-menu {
+    top: 48px !important;
+    right: 4px !important;
+  }
+
+  .aiub-filter-box,
+  .aiub-selected-box {
+    padding: 14px !important;
+  }
+
+  .aiub-empty-box {
+    padding: 24px 14px !important;
+  }
+
+  .aiub-results-box th,
+  .aiub-results-box td {
+    padding: 9px 10px !important;
+    font-size: 11.5px !important;
+  }
+
+  .aiub-results-box table {
+    min-width: 620px !important;
+  }
+
+  .aiub-finance-wrap table,
+  .aiub-payhistory-wrap table {
+    min-width: 540px !important;
+  }
+
+  .aiub-finance-wrap table td,
+  .aiub-finance-wrap table th,
+  .aiub-payhistory-wrap table td,
+  .aiub-payhistory-wrap table th {
+    padding: 10px 10px !important;
+    font-size: 12px !important;
+  }
+
+  #main-content.aiub-profile-enhanced .table td {
+    padding: 8px 6px !important;
+    font-size: 12px !important;
+  }
+
+  #assesmentModal .modal-dialog,
+  #curriculumCoursesModal .modal-dialog {
+    width: calc(100vw - 16px) !important;
+    margin: 12px auto !important;
+  }
+
+  .aiub-changepass-panel .panel-body {
+    padding: 18px 14px !important;
+  }
+
+  .aiub-info-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)) !important;
+  }
+
+  .aiub-summary-bar {
+    flex-wrap: wrap !important;
+  }
+
+  .aiub-summary-bar > div {
+    min-width: 45% !important;
+    border-left: none !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.2) !important;
+  }
+
+  [ng-controller="DropApplicationController2"] [ng-repeat].ng-scope > .row {
+    flex-wrap: wrap !important;
+    padding: 14px 14px !important;
+    gap: 10px !important;
+  }
+
+  [ng-controller="DropApplicationController2"] [ng-repeat] .col-md-1 > span[style*="steelblue"] {
+    width: 52px !important;
+    height: 52px !important;
+    font-size: 12px !important;
+  }
+
+  [ng-controller="DropApplicationController2"] [ng-repeat] .col-md-2 {
+    width: 100% !important;
+    min-width: 0 !important;
+    align-items: stretch !important;
+  }
+
+  .aiub-filter-grid {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+  }
+
+  .aiub-selected-card {
+    min-width: min(100%, 240px) !important;
+    padding: 14px !important;
+  }
+
+  .aiub-routine-overlay {
+    padding: 6px !important;
+  }
+
+  .aiub-routine-modal {
+    max-height: 92vh !important;
+    border-radius: 10px !important;
+  }
+
+  .aiub-routine-header {
+    padding: 12px 14px !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .aiub-routine-legend {
+    padding: 10px 14px !important;
+    gap: 10px !important;
+  }
+
+  .aiub-submit-row {
+    flex-wrap: wrap !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   3. Dark Mode (`html.apdm-dark`) Component Overrides
+   ------------------------------------------------------------------------- */
+html.apdm-dark .aiub-plus-navbar {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45) !important;
+}
+
+html.apdm-dark .aiub-plus-topbar .navbar-nav > li > a {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-plus-topbar .dropdown-menu li > a:hover {
+  background: #1e2839 !important;
+  color: #64b5f6 !important;
+}
+
+/* Sidebar */
+html.apdm-dark .aiub-plus-sidebar-group {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35) !important;
+}
+
+html.apdm-dark .aiub-plus-sidebar-group .list-group-item.aiub-active-item {
+  color: #ffffff !important;
+}
+
+/* Intro / Dashboard */
+html.apdm-dark .aiub-intro-alert,
+html.apdm-dark .aiub-intro-panel {
+  border-color: #2a3547 !important;
+}
+
+/* Class Schedule & Home Registration */
+html.apdm-dark .aiub-schedule-title,
+html.apdm-dark .aiub-homereg-title {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-schedule-header-row,
+html.apdm-dark .aiub-homereg-header-row {
+  border-bottom-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-schedule-day {
+  border-color: #2a3547 !important;
+  background: #151c28 !important;
+}
+
+html.apdm-dark .aiub-schedule-day-head {
+  border-bottom-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-schedule-day-label {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-schedule-day-body {
+  background: #121822 !important;
+}
+
+html.apdm-dark .aiub-schedule-card,
+html.apdm-dark .aiub-homereg-card {
+  background: linear-gradient(180deg, #151c28 0%, #1a2436 100%) !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-schedule-card a,
+html.apdm-dark .aiub-schedule-card span,
+html.apdm-dark .aiub-homereg-card a,
+html.apdm-dark .aiub-homereg-card .aiub-course-title {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-homereg-card-footer {
+  background: rgba(14, 19, 27, 0.5) !important;
+  border-top-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-homereg-select {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #38455c !important;
+}
+
+/* Change Password */
+html.apdm-dark .aiub-changepass-panel {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-changepass-panel .panel-heading {
+  background: #1a2231 !important;
+  border-bottom-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-changepass-panel .panel-title,
+html.apdm-dark .aiub-changepass-panel label {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-changepass-panel input:not([type="submit"]) {
+  background-color: #1a2231 !important;
+  border-color: #38455c !important;
+  color: #e7ecf3 !important;
+}
+
+/* Scoped Tailwind Light Utilities Inside AIUB+ Components */
+html.apdm-dark #main-content .bg-white,
+html.apdm-dark #aiub-filter-root .bg-white,
+html.apdm-dark .aiub-routine-modal .bg-white,
+html.apdm-dark .aiub-custom-grade-table .bg-white {
+  background-color: #151c28 !important;
+}
+
+html.apdm-dark #main-content .bg-white\/60,
+html.apdm-dark #main-content .bg-white\/70,
+html.apdm-dark #main-content .bg-white\/50,
+html.apdm-dark #main-content .bg-white\/40 {
+  background-color: rgba(26, 34, 49, 0.78) !important;
+}
+
+html.apdm-dark #main-content .bg-slate-50,
+html.apdm-dark #main-content .bg-slate-100,
+html.apdm-dark #aiub-filter-root .bg-slate-50,
+html.apdm-dark #aiub-filter-root .bg-slate-100,
+html.apdm-dark .aiub-custom-grade-table .bg-slate-50,
+html.apdm-dark .aiub-custom-grade-table .bg-slate-100 {
+  background-color: #1a2231 !important;
+}
+
+html.apdm-dark #main-content .bg-blue-50,
+html.apdm-dark #main-content .bg-sky-50,
+html.apdm-dark #main-content .bg-sky-100,
+html.apdm-dark #aiub-filter-root .bg-blue-50,
+html.apdm-dark .aiub-custom-grade-table .bg-blue-50,
+html.apdm-dark .aiub-custom-grade-table .bg-sky-50,
+html.apdm-dark .aiub-custom-grade-table .bg-sky-100 {
+  background-color: #1a2436 !important;
+}
+
+html.apdm-dark #main-content .text-slate-900,
+html.apdm-dark #main-content .text-slate-800,
+html.apdm-dark #main-content .text-slate-700,
+html.apdm-dark #main-content .text-\[\#0f172a\],
+html.apdm-dark #main-content .text-\[\#1e293b\],
+html.apdm-dark #main-content .text-\[\#334669\],
+html.apdm-dark #aiub-filter-root .text-slate-800,
+html.apdm-dark #aiub-filter-root .text-slate-700,
+html.apdm-dark .aiub-custom-grade-table .text-slate-800,
+html.apdm-dark .aiub-custom-grade-table .text-slate-700,
+html.apdm-dark .aiub-custom-grade-table .text-sky-900,
+html.apdm-dark .aiub-custom-grade-table .text-sky-800 {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark #main-content .text-slate-600,
+html.apdm-dark #main-content .text-slate-500,
+html.apdm-dark #main-content .text-\[\#475569\],
+html.apdm-dark #main-content .text-\[\#64748b\],
+html.apdm-dark #aiub-filter-root .text-slate-600,
+html.apdm-dark #aiub-filter-root .text-slate-500,
+html.apdm-dark .aiub-custom-grade-table .text-slate-600,
+html.apdm-dark .aiub-custom-grade-table .text-slate-500,
+html.apdm-dark .aiub-custom-grade-table .text-sky-700 {
+  color: #b7c2d2 !important;
+}
+
+html.apdm-dark #main-content .text-blue-800,
+html.apdm-dark #main-content .text-blue-700,
+html.apdm-dark .aiub-custom-grade-table .text-blue-800,
+html.apdm-dark .aiub-custom-grade-table .text-blue-700 {
+  color: #93c5fd !important;
+}
+
+html.apdm-dark #main-content .border-\[\#e2e8f0\],
+html.apdm-dark #main-content .border-slate-200,
+html.apdm-dark #main-content .border-slate-100,
+html.apdm-dark #main-content .border-blue-100,
+html.apdm-dark #main-content .border-sky-100,
+html.apdm-dark .aiub-custom-grade-table .border-slate-200,
+html.apdm-dark .aiub-custom-grade-table .border-sky-100 {
+  border-color: #2a3547 !important;
+}
+
+/* Offered Courses Filter & Routine Modal */
+html.apdm-dark .aiub-filter-box,
+html.apdm-dark .aiub-selected-box {
+  background: #151c28 !important;
+  border: 1px solid #2a3547 !important;
+}
+
+html.apdm-dark .aiub-filter-box input,
+html.apdm-dark .aiub-filter-box select,
+html.apdm-dark .aiub-results-box select {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #38455c !important;
+}
+
+html.apdm-dark .aiub-results-box,
+html.apdm-dark .aiub-selected-card {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-results-box thead th {
+  background: #1a2231 !important;
+  color: #b7c2d2 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-results-box tbody tr {
+  background: #151c28 !important;
+  border-bottom-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-results-box tbody tr:hover {
+  background: #1e2839 !important;
+}
+
+html.apdm-dark .aiub-results-box tbody td {
+  color: #e7ecf3 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-routine-modal {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-routine-header {
+  background: #151c28 !important;
+  border-bottom-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-routine-header span {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-routine-modal table th {
+  background: #1a2231 !important;
+  color: #b7c2d2 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-routine-modal table td {
+  border-color: #2a3547 !important;
+}
+
+/* Registration, Course & Results, Financials, Payment History, Curriculum, Drop, Exam Routine */
+html.apdm-dark .aiub-course-results-card,
+html.apdm-dark .aiub-term-card,
+html.apdm-dark .aiub-cr-filter-bar,
+html.apdm-dark .aiub-section-card,
+html.apdm-dark .aiub-reg-fees,
+html.apdm-dark .aiub-reg-course-card {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-cr-filter-bar select {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #38455c !important;
+}
+
+html.apdm-dark .aiub-reg-fees > div:first-child {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-bottom-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-fin-balance-card,
+html.apdm-dark .aiub-pay-count-card {
+  background: linear-gradient(135deg, #1a2436 0%, #1e2d45 100%) !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark #aiub-financials-table tbody tr.finance-item:hover td {
+  background: #1e2839 !important;
+}
+
+html.apdm-dark .aiub-exam-wrap thead tr {
+  background: #1a2231 !important;
+  color: #b7c2d2 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-exam-wrap {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-exam-wrap tbody tr td {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-exam-wrap tbody tr:nth-child(even) td {
+  background: #182130 !important;
+}
+
+html.apdm-dark .aiub-curriculum-card {
+  border: 1px solid #2a3547 !important;
+}
+
+html.apdm-dark [ng-controller="DropApplicationController2"] [ng-repeat].ng-scope {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark [ng-controller="DropApplicationController2"] [ng-repeat] .col-md-6 > span[style*="slateblue"] {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark [ng-controller="DropApplicationController2"] [ng-repeat] .col-md-6 small.ng-binding,
+html.apdm-dark [ng-controller="DropApplicationController2"] [ng-repeat] .col-md-2 small.ng-binding {
+  background: #1a2231 !important;
+  border-color: #2a3547 !important;
+  color: #b7c2d2 !important;
+}
+
+html.apdm-dark #Rules .table {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #Rules .table th {
+  background: #1a2231 !important;
+  color: #b7c2d2 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #Rules .table td {
+  color: #d3dce8 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #Rules .table tbody tr:hover {
+  background: #1e2839 !important;
+}
+
+html.apdm-dark .aiub-drop-header {
+  border-bottom-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-drop-refund-badge.is-good {
+  background: rgba(20, 83, 45, 0.4) !important;
+  border: 1px solid rgba(74, 222, 128, 0.3) !important;
+}
+
+html.apdm-dark .aiub-drop-refund-badge.is-bad {
+  background: rgba(136, 19, 55, 0.4) !important;
+  border: 1px solid rgba(251, 113, 133, 0.3) !important;
+}
+
+html.apdm-dark .aiub-drop-refund-badge span {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark [data-target="#Rules"] .label.label-info {
+  background: #1a2436 !important;
+  color: #93c5fd !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark [ng-controller="DropApplicationController2"] h5.text-center {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark [ng-controller="DropApplicationController2"] .table-condensed th {
+  background: #1a2231 !important;
+  color: #b7c2d2 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark [ng-controller="DropApplicationController2"] .table-condensed td {
+  color: #d3dce8 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark [ng-controller="DropApplicationController2"] .table-condensed tbody tr:hover {
+  background: #1e2839 !important;
+}
+
+/* Grade Reports (By Curriculum & By Semester) */
+html.apdm-dark .aiub-info-card,
+html.apdm-dark .aiub-sem-card,
+html.apdm-dark .aiub-sem-summary {
+  background: #151c28 !important;
+  border: 1px solid #2a3547 !important;
+}
+
+html.apdm-dark .aiub-sem-card-head {
+  background: linear-gradient(135deg, #1a2436 0%, #1e2c44 100%) !important;
+  border-bottom-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-sem-card-body {
+  background: #151c28 !important;
+}
+
+html.apdm-dark .aiub-sem-card table thead tr,
+html.apdm-dark .aiub-sem-card table thead th {
+  background: #1a2231 !important;
+  color: #93c5fd !important;
+}
+
+html.apdm-dark .aiub-sem-card table tbody tr {
+  background: #151c28 !important;
+}
+
+html.apdm-dark .aiub-sem-card table tbody tr:hover {
+  background: #1e2839 !important;
+}
+
+html.apdm-dark .aiub-na-box {
+  background: #171d29 !important;
+  border-color: #7c5b1a !important;
+}
+
+html.apdm-dark .aiub-na-box-head {
+  background: linear-gradient(135deg, #2b2314 0%, #3a2e18 100%) !important;
+}
+
+html.apdm-dark .aiub-na-box input,
+html.apdm-dark .aiub-na-box button {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #38455c !important;
+}
+
+html.apdm-dark .aiub-na-box .text-amber-900 {
+  color: #fcd34d !important;
+}
+
+html.apdm-dark .aiub-na-box .text-amber-700 {
+  color: #fbbf24 !important;
+}
+
+/* Comprehensive Dark-Mode Safety Overrides for Inline Light Gradients, Cards, Tables & Controls */
+html.apdm-dark #main-content [class*="bg-gradient-to-"],
+html.apdm-dark #aiub-filter-root [class*="bg-gradient-to-"],
+html.apdm-dark .aiub-custom-grade-table [class*="bg-gradient-to-"] {
+  background-image: none !important;
+}
+
+html.apdm-dark #main-content .bg-white,
+html.apdm-dark #main-content .bg-white\/80,
+html.apdm-dark #main-content .bg-gray-50,
+html.apdm-dark #main-content .bg-gray-100,
+html.apdm-dark #main-content .bg-indigo-50,
+html.apdm-dark #main-content .bg-amber-50,
+html.apdm-dark #main-content .bg-amber-50\/60,
+html.apdm-dark #main-content .bg-emerald-50,
+html.apdm-dark #main-content .bg-rose-50,
+html.apdm-dark #aiub-filter-root .bg-white,
+html.apdm-dark .aiub-custom-grade-table .bg-white\/50,
+html.apdm-dark .aiub-custom-grade-table .bg-amber-50\/60 {
+  background-color: #151c28 !important;
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-course-results-card,
+html.apdm-dark .aiub-cr-filter-bar,
+html.apdm-dark .aiub-cr-teacher,
+html.apdm-dark .aiub-cr-grade-pill,
+html.apdm-dark .aiub-term-card {
+  background: #151c28 !important;
+  background-image: none !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-cr-teacher,
+html.apdm-dark .aiub-cr-grade-pill {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-section-card {
+  background: #171f2e !important;
+}
+
+html.apdm-dark .aiub-section-card p,
+html.apdm-dark .aiub-term-card p {
+  background: #151c28 !important;
+  color: #b7c2d2 !important;
+}
+
+html.apdm-dark .aiub-custom-grade-table .text-slate-400,
+html.apdm-dark #main-content .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html.apdm-dark .aiub-custom-grade-table table tr[style],
+html.apdm-dark .aiub-na-box table tr[style] {
+  background: #151c28 !important;
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-na-box div[style*="#fefce8"],
+html.apdm-dark .aiub-na-box tr[style*="#fef3c7"],
+html.apdm-dark .aiub-na-box tr[style*="#fffdf7"],
+html.apdm-dark .aiub-na-box button[style*="#fef3c7"],
+html.apdm-dark .aiub-na-box button[style*="#fffdf7"] {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-filter-box button:not([style*="linear-gradient"]),
+html.apdm-dark #aiub-filter-root .aiub-filter-box input,
+html.apdm-dark #aiub-filter-root .aiub-filter-box select,
+html.apdm-dark #aiub-filter-root .aiub-filter-box div[style*="#fff"],
+html.apdm-dark #aiub-filter-root .aiub-selected-box button:not([style*="linear-gradient"]),
+html.apdm-dark #aiub-filter-root .aiub-selected-box span[style*="#fff"],
+html.apdm-dark #aiub-filter-root .aiub-selected-card div[style*="#fff"],
+html.apdm-dark #aiub-filter-root .aiub-selected-card div[style*="#f8fafc"],
+html.apdm-dark #aiub-filter-root .aiub-selected-card div[style*="#f1f5f9"],
+html.apdm-dark #aiub-filter-root .aiub-selected-card tr[style*="#fff"],
+html.apdm-dark #aiub-filter-root .aiub-selected-card tr[style*="#f8fafc"],
+html.apdm-dark #aiub-filter-root .aiub-selected-card span[style*="#fff"] {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-filter-box span[style*="#fff"] {
+  background: #1a2231 !important;
+  color: #93c5fd !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-selected-box span[style*="#1e3a8a"],
+html.apdm-dark #aiub-filter-root .aiub-filter-box span[style*="#1e3a8a"] {
+  color: #93c5fd !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-selected-card,
+html.apdm-dark #aiub-filter-root .aiub-selected-card * {
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-selected-card p,
+html.apdm-dark #aiub-filter-root .aiub-selected-card td,
+html.apdm-dark #aiub-filter-root .aiub-selected-card th {
+  color: #d3dce8 !important;
+}
+
+html.apdm-dark .aiub-routine-modal,
+html.apdm-dark .aiub-routine-modal .routine-table-wrapper,
+html.apdm-dark .aiub-routine-modal .aiub-routine-legend,
+html.apdm-dark .aiub-routine-modal tr[style*="#ffffff"],
+html.apdm-dark .aiub-routine-modal td[style*="#ffffff"] {
+  background: #151c28 !important;
+  color: #e7ecf3 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-routine-modal .aiub-routine-legend span {
+  color: #d3dce8 !important;
+}
+
+html.apdm-dark #main-content .panel,
+html.apdm-dark #main-content .panel-default,
+html.apdm-dark #main-content .panel-body,
+html.apdm-dark #main-content .well,
+html.apdm-dark #main-content .thumbnail,
+html.apdm-dark #main-content .modal-content,
+html.apdm-dark .modal-content,
+html.apdm-dark .modal-header,
+html.apdm-dark .modal-body,
+html.apdm-dark .modal-footer,
+html.apdm-dark #main-content .list-group-item:not(.active) {
+  background-color: #151c28 !important;
+  color: #e7ecf3 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #main-content .form-control,
+html.apdm-dark #main-content select,
+html.apdm-dark #main-content input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+html.apdm-dark #main-content textarea {
+  background-color: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #38455c !important;
+}
+
+html.apdm-dark #main-content .table,
+html.apdm-dark #main-content .table > tbody > tr > td:not([data-aiub-preserve-color]):not(.fc-event):not(.fc-time-grid-event):not(.fc-today):not(.ui-state-highlight),
+html.apdm-dark #main-content .table > thead > tr > th:not([data-aiub-preserve-color]):not(.fc-today),
+html.apdm-dark .modal-body .table,
+html.apdm-dark .modal-body .table > tbody > tr > td:not([data-aiub-preserve-color]):not(.fc-event):not(.fc-time-grid-event):not(.fc-today):not(.ui-state-highlight),
+html.apdm-dark .modal-body .table > thead > tr > th:not([data-aiub-preserve-color]):not(.fc-today) {
+  background-color: #151c28 !important;
+  color: #e7ecf3 !important;
+  border-color: #202a3b !important;
+}
+
+html.apdm-dark #main-content .table-striped > tbody > tr:nth-of-type(odd) > td:not([data-aiub-preserve-color]) {
+  background-color: #182130 !important;
+}
+
+/* Keep TSF working-hour boxes in their original website colors while preserving dark grid, dark backdrop & subtle yellowish Today */
+html.apdm-dark .fc,
+html.apdm-dark .fc-view-container,
+html.apdm-dark .fc-view,
+html.apdm-dark .fc-time-grid-container,
+html.apdm-dark .fc-time-grid,
+html.apdm-dark .fc-day-grid,
+html.apdm-dark .fc-time-grid > .fc-bg {
+  background-color: #151c28 !important;
+}
+
+html.apdm-dark .fc-time-grid > .fc-bg td:not(.fc-today):not(.ui-state-highlight):not(.fc-axis),
+html.apdm-dark .fc-day-grid .fc-bg td:not(.fc-today):not(.ui-state-highlight):not(.fc-axis) {
+  background-color: #151c28 !important;
+}
+
+html.apdm-dark .fc-slats,
+html.apdm-dark .fc-slats table,
+html.apdm-dark .fc-slats tr,
+html.apdm-dark .fc-slats td:not(.fc-axis),
+html.apdm-dark .fc-content-skeleton,
+html.apdm-dark .fc-content-skeleton table,
+html.apdm-dark .fc-content-skeleton tr,
+html.apdm-dark .fc-content-skeleton td,
+html.apdm-dark .fc-bgevent-skeleton,
+html.apdm-dark .fc-bgevent-skeleton table,
+html.apdm-dark .fc-bgevent-skeleton td,
+html.apdm-dark .fc-highlight-skeleton,
+html.apdm-dark .fc-highlight-skeleton table,
+html.apdm-dark .fc-highlight-skeleton td,
+html.apdm-dark .fc-event-container {
+  background-color: transparent !important;
+  background: transparent !important;
+}
+
+html.apdm-dark .fc-today,
+html.apdm-dark td.fc-today,
+html.apdm-dark th.fc-today,
+html.apdm-dark .fc-unthemed .fc-today,
+html.apdm-dark .ui-state-highlight,
+html.apdm-dark .fc-bgevent {
+  background-color: #2c2614 !important;
+  background: #2c2614 !important;
+  background-image: none !important;
+}
+
+html.apdm-dark th.fc-day-header.fc-today {
+  color: #fde68a !important;
+}
+
+html.apdm-dark .fc-nonbusiness {
+  background-color: rgba(11, 15, 23, 0.55) !important;
+  background: rgba(11, 15, 23, 0.55) !important;
+}
+
+html.apdm-dark #main-content table,
+html.apdm-dark #main-content table td:not([data-aiub-preserve-color]):not(.fc-event):not(.fc-time-grid-event),
+html.apdm-dark #main-content table th:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content table tr,
+html.apdm-dark #main-content [class*="fc-"]:not(.fc-event):not(.fc-event *):not(.fc-time-grid-event):not(.fc-time-grid-event *):not(.fc-v-event):not(.fc-v-event *):not(.fc-h-event):not(.fc-h-event *):not(.fc-event-container):not(.fc-event-container *):not([data-aiub-preserve-color]):not([data-aiub-preserve-color] *),
+html.apdm-dark #main-content [class*="calendar_default_"]:not([class*="calendar_default_event"]):not([class*="calendar_default_event"] *):not([data-aiub-preserve-color]):not([data-aiub-preserve-color] *) {
+  border-color: #202a3b !important;
+}
+
+html.apdm-dark #main-content .fc-widget-header,
+html.apdm-dark #main-content .fc-axis,
+html.apdm-dark #main-content td.fc-time,
+html.apdm-dark #main-content th.fc-time {
+  background-color: #121823 !important;
+  color: #94a3b8 !important;
+}
+
+html.apdm-dark #main-content .fc-day-header,
+html.apdm-dark #main-content .fc-widget-header th {
+  color: #cbd5e1 !important;
+  font-weight: 600 !important;
+}
+
+html.apdm-dark #main-content .fc-minor td {
+  border-top-style: dotted !important;
+  border-top-color: rgba(148, 163, 184, 0.14) !important;
+}
+
+html.apdm-dark #main-content .table > tbody > tr > td.bg-info:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr > td.info:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > thead > tr > th.info:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr.info > td:not([data-aiub-preserve-color]) {
+  background-color: #15253b !important;
+  color: #dbeafe !important;
+  border-color: #274060 !important;
+}
+
+html.apdm-dark #main-content .table > tbody > tr > td.bg-success:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr > td.success:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > thead > tr > th.success:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr.success > td:not([data-aiub-preserve-color]) {
+  background-color: #132a20 !important;
+  color: #c7f2d9 !important;
+  border-color: #234d3a !important;
+}
+
+html.apdm-dark #main-content .table > tbody > tr > td.bg-warning:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr > td.warning:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > thead > tr > th.warning:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr.warning > td:not([data-aiub-preserve-color]),
+html.apdm-dark .warning:not(.fc-event):not(.fc-event *):not([data-aiub-preserve-color]):not([data-aiub-preserve-color] *),
+html.apdm-dark .bg-warning:not(.fc-event):not(.fc-event *):not([data-aiub-preserve-color]):not([data-aiub-preserve-color] *) {
+  background-color: #292012 !important;
+  color: #fde68a !important;
+  border-color: #4a391c !important;
+}
+
+html.apdm-dark #main-content .table > tbody > tr > td.bg-danger:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr > td.danger:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > thead > tr > th.danger:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr.danger > td:not([data-aiub-preserve-color]) {
+  background-color: #2f1820 !important;
+  color: #fecdd3 !important;
+  border-color: #542936 !important;
+}
+
+html.apdm-dark #main-content .table > tbody > tr > td.bg-primary:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr > td.active:not([data-aiub-preserve-color]),
+html.apdm-dark #main-content .table > tbody > tr.active > td:not([data-aiub-preserve-color]) {
+  background-color: #1c2940 !important;
+  color: #dbeafe !important;
+  border-color: #334a70 !important;
+}
+
+html.apdm-dark #main-content [data-aiub-dark-tone] a {
+  color: inherit !important;
+  text-decoration: underline;
+}
+
+/* Offered Courses Results Table, Pagination, Empty Box & Balance Cards */
+html.apdm-dark #aiub-filter-root .aiub-results-box,
+html.apdm-dark #aiub-filter-root .aiub-empty-box {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-results-box > div:first-child,
+html.apdm-dark #aiub-filter-root .aiub-results-box > div:last-child {
+  background: #1a2231 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-results-box th {
+  background: #1a2231 !important;
+  color: #93c5fd !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-results-box tbody tr {
+  background: #151c28 !important;
+  border-color: #243044 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-results-box tbody tr:hover {
+  background: #1e2839 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-results-box td {
+  color: #d3dce8 !important;
+  border-color: #243044 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-results-box button:not([style*="linear-gradient"]),
+html.apdm-dark #aiub-filter-root .aiub-results-box select,
+html.apdm-dark #aiub-filter-root .aiub-empty-box button {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #38455c !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-results-box span,
+html.apdm-dark #aiub-filter-root .aiub-empty-box span {
+  color: #d3dce8 !important;
+}
+
+html.apdm-dark .aiub-fin-balance-card,
+html.apdm-dark .aiub-pay-count-card {
+  background: linear-gradient(135deg, #17233a 0%, #1d2d4a 100%) !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark .aiub-drop-refund-badge.is-good {
+  background: #112a1f !important;
+  border: 1px solid #1e4d37 !important;
+}
+
+html.apdm-dark .aiub-drop-refund-badge.is-bad {
+  background: #2b141a !important;
+  border: 1px solid #5c222d !important;
+}
+
+html.apdm-dark .aiub-reg-fees {
+  background-color: #151c28 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-reg-fees span {
+  color: #d3dce8 !important;
+}
+
+html.apdm-dark .aiub-reg-fees .bg-slate-200 {
+  background-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-reg-fees .text-slate-300 {
+  color: #64748b !important;
+}
+
+html.apdm-dark .aiub-reg-fees .text-blue-600 {
+  color: #60a5fa !important;
+}
+
+html.apdm-dark .aiub-reg-fees .text-cyan-600 {
+  color: #38bdf8 !important;
+}
+
+html.apdm-dark .aiub-reg-fees .text-rose-600 {
+  color: #fb7185 !important;
+}
+
+html.apdm-dark .aiub-reg-fees > div:last-child > div:hover {
+  background-color: #1e2839 !important;
+}
+
+html.apdm-dark .aiub-reg-course-card {
+  background: linear-gradient(135deg, #151c28 0%, #1a2436 100%) !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-reg-course-card .aiub-reg-section-badge {
+  background-color: #1e2c44 !important;
+  border-color: #3b82f6 !important;
+  color: #93c5fd !important;
+}
+
+html.apdm-dark .aiub-reg-course-card .aiub-reg-section-badge.is-dropped {
+  background-color: #3b1721 !important;
+  border-color: #be123c !important;
+  color: #fda4af !important;
+}
+
+html.apdm-dark .aiub-reg-course-card .bg-blue-100\/60 {
+  background-color: rgba(37, 99, 235, 0.22) !important;
+  color: #93c5fd !important;
+}
+
+html.apdm-dark .aiub-reg-course-card .bg-cyan-100\/60 {
+  background-color: rgba(8, 145, 178, 0.24) !important;
+  color: #67e8f9 !important;
+}
+
+html.apdm-dark .aiub-reg-course-card .bg-slate-100\/60 {
+  background-color: rgba(51, 65, 85, 0.55) !important;
+  color: #cbd5e1 !important;
+}
+
+/* Class Schedule Dark Pills & Badges */
+html.apdm-dark .aiub-sched-pill-ended {
+  background: #1a2231 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-sched-pill-live {
+  background: rgba(20, 83, 45, 0.45) !important;
+  border-color: rgba(74, 222, 128, 0.35) !important;
+}
+
+html.apdm-dark .aiub-sched-pill-live span:last-child {
+  color: #86efac !important;
+}
+
+html.apdm-dark .aiub-sched-pill-upcoming {
+  background: rgba(30, 58, 138, 0.42) !important;
+  border-color: rgba(96, 165, 250, 0.35) !important;
+}
+
+html.apdm-dark .aiub-sched-pill-upcoming span:last-child {
+  color: #93c5fd !important;
+}
+
+html.apdm-dark .aiub-sched-badge-today {
+  background: #1e2c44 !important;
+  color: #93c5fd !important;
+  border-color: #334d7a !important;
+}
+
+html.apdm-dark .aiub-sched-badge-tomorrow {
+  background: #261e42 !important;
+  color: #c4b5fd !important;
+  border-color: #423370 !important;
+}
+
+/* Home Registration Badges & Stats */
+html.apdm-dark .aiub-homereg-badge.is-info,
+html.apdm-dark .aiub-homereg-stat-pill.is-total {
+  background: #1e2c44 !important;
+  color: #93c5fd !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark .aiub-homereg-badge.is-success,
+html.apdm-dark .aiub-homereg-stat-pill.is-active,
+html.apdm-dark .aiub-homereg-result-pill.is-pass {
+  background: rgba(20, 83, 45, 0.45) !important;
+  color: #86efac !important;
+  border-color: rgba(74, 222, 128, 0.35) !important;
+}
+
+html.apdm-dark .aiub-homereg-badge.is-danger,
+html.apdm-dark .aiub-homereg-stat-pill.is-drop,
+html.apdm-dark .aiub-homereg-result-pill.is-fail {
+  background: rgba(136, 19, 55, 0.45) !important;
+  color: #fda4af !important;
+  border-color: rgba(251, 113, 133, 0.35) !important;
+}
+
+html.apdm-dark .aiub-homereg-result-pill.is-neutral {
+  background: #1a2231 !important;
+  color: #b7c2d2 !important;
+  border-color: #2a3547 !important;
+}
+
+/* Exam Routine, Drop, Financials & Payment History Badges */
+html.apdm-dark .aiub-exam-timer-val {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-exam-completed {
+  background: rgba(20, 83, 45, 0.45) !important;
+}
+
+html.apdm-dark .aiub-exam-completed span {
+  color: #86efac !important;
+}
+
+html.apdm-dark .aiub-drop-refund-pill.is-good {
+  background: rgba(20, 83, 45, 0.55) !important;
+  color: #86efac !important;
+}
+
+html.apdm-dark .aiub-drop-refund-pill.is-bad {
+  background: rgba(136, 19, 55, 0.55) !important;
+  color: #fda4af !important;
+}
+
+html.apdm-dark .aiub-fin-pay-badge,
+html.apdm-dark .aiub-pay-status-badge.is-success {
+  background: rgba(20, 83, 45, 0.45) !important;
+  color: #86efac !important;
+  border-color: rgba(74, 222, 128, 0.32) !important;
+}
+
+html.apdm-dark .aiub-pay-status-badge.is-failed {
+  background: rgba(136, 19, 55, 0.45) !important;
+  color: #fda4af !important;
+  border-color: rgba(251, 113, 133, 0.32) !important;
+}
+
+html.apdm-dark .aiub-pay-status-badge.is-cancel {
+  background: rgba(120, 53, 15, 0.45) !important;
+  color: #fcd34d !important;
+  border-color: rgba(251, 191, 36, 0.32) !important;
+}
+
+html.apdm-dark .aiub-pay-status-badge.is-pending {
+  background: rgba(30, 58, 138, 0.42) !important;
+  color: #93c5fd !important;
+  border-color: rgba(96, 165, 250, 0.32) !important;
+}
+
+html.apdm-dark .aiub-pay-status-badge.is-neutral {
+  background: #1a2231 !important;
+  color: #b7c2d2 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-fin-balance-card .text-green-700,
+html.apdm-dark .aiub-fin-balance-card .text-green-600 {
+  color: #86efac !important;
+}
+
+html.apdm-dark .aiub-fin-balance-card .text-blue-700,
+html.apdm-dark .aiub-fin-balance-card .text-blue-600,
+html.apdm-dark .aiub-pay-count-card .text-blue-700,
+html.apdm-dark .aiub-pay-count-card .text-blue-500 {
+  color: #93c5fd !important;
+}
+
+/* Offered Courses Slots, Selected Cards, Buttons & Routine Modals */
+html.apdm-dark #aiub-filter-root .aiub-slot-pill,
+html.apdm-dark #aiub-filter-root .aiub-slot-room {
+  background: #1a2231 !important;
+  border-color: #2a3547 !important;
+  color: #d3dce8 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-count-high {
+  background: linear-gradient(135deg, #2b2112, #382a15) !important;
+  color: #fbbf24 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-sel-status-badge {
+  background: #1e2c44 !important;
+  color: #93c5fd !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-sel-seats-badge.is-open {
+  background: rgba(20, 83, 45, 0.45) !important;
+  color: #86efac !important;
+  border-color: rgba(74, 222, 128, 0.32) !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-sel-seats-badge.is-full,
+html.apdm-dark #aiub-filter-root .aiub-sel-remove-btn {
+  background: rgba(136, 19, 55, 0.45) !important;
+  color: #fda4af !important;
+  border-color: rgba(251, 113, 133, 0.32) !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-sel-links-box,
+html.apdm-dark #aiub-filter-root .aiub-sel-links-head,
+html.apdm-dark #aiub-filter-root .aiub-sel-links-row {
+  background: #1a2231 !important;
+  border-color: #2a3547 !important;
+  color: #d3dce8 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-oc-btn-save.is-saved {
+  background: #16a34a !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-oc-btn-expand {
+  background: #1e2c44 !important;
+  color: #93c5fd !important;
+}
+
+html.apdm-dark .aiub-routine-modal .routine-table-wrapper,
+html.apdm-dark .aiub-routine-modal .reg-routine-wrapper {
+  background: #121822 !important;
+}
+
+html.apdm-dark .aiub-routine-modal thead tr,
+html.apdm-dark .aiub-routine-modal thead th {
+  background: #1a2231 !important;
+  color: #93c5fd !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-routine-modal tbody tr {
+  background: #121822 !important;
+  border-bottom-color: #243044 !important;
+}
+
+html.apdm-dark .aiub-routine-modal tbody td {
+  border-color: #243044 !important;
+}
+
+html.apdm-dark .aiub-routine-modal tbody td:first-child {
+  background: #151c28 !important;
+  color: #94a3b8 !important;
+}
+
+html.apdm-dark .aiub-routine-modal tbody td:first-child div {
+  color: #94a3b8 !important;
+}
+
+/* Additional Complete Dark-Mode Coverage (Chromium rgb() & Semantic Classes) */
+html.apdm-dark .aiub-sched-course-name {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-sched-pill-ended span:last-child {
+  color: #94a3b8 !important;
+}
+
+html.apdm-dark .aiub-cur-section-banner {
+  background: linear-gradient(135deg, #1a2436 0%, #1e2c44 100%) !important;
+  border-color: #2f4364 !important;
+  color: #93c5fd !important;
+}
+
+html.apdm-dark .aiub-sem-card-head .bg-amber-200,
+html.apdm-dark .aiub-custom-grade-table .bg-amber-200 {
+  background-color: #78350f !important;
+  color: #fde68a !important;
+}
+
+html.apdm-dark .aiub-sem-card-head .text-sky-600,
+html.apdm-dark .aiub-sem-card .text-sky-600,
+html.apdm-dark .aiub-sem-summary .text-sky-600,
+html.apdm-dark .aiub-sem-summary .text-sky-500 {
+  color: #7dd3fc !important;
+}
+
+html.apdm-dark .aiub-sem-summary-val {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-sem-summary .divide-sky-100 > *,
+html.apdm-dark .aiub-sem-summary .border-sky-100 {
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-custom-grade-table .aiub-sem-card table tbody tr {
+  background: #151c28 !important;
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-custom-grade-table .aiub-sem-card table tbody tr[style*="237, 233, 254"],
+html.apdm-dark .aiub-custom-grade-table .aiub-sem-card table tbody tr[style*="ede9fe"] {
+  background: #211c36 !important;
+}
+
+html.apdm-dark .aiub-custom-grade-table .aiub-sem-card table tbody tr[style*="255, 228, 230"],
+html.apdm-dark .aiub-custom-grade-table .aiub-sem-card table tbody tr[style*="ffe4e6"] {
+  background: #2b161d !important;
+}
+
+html.apdm-dark .aiub-custom-grade-table .aiub-sem-card table tbody tr[style*="241, 245, 249"],
+html.apdm-dark .aiub-custom-grade-table .aiub-sem-card table tbody tr[style*="f1f5f9"] {
+  background: #161d29 !important;
+}
+
+html.apdm-dark .aiub-na-box div[style*="rgb(254, 252, 232)"],
+html.apdm-dark .aiub-na-box tr[style*="rgb(254, 243, 199)"],
+html.apdm-dark .aiub-na-box tr[style*="rgb(255, 253, 247)"],
+html.apdm-dark .aiub-na-box button[style*="rgb(254, 243, 199)"],
+html.apdm-dark .aiub-na-box button[style*="rgb(255, 253, 247)"] {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark .aiub-na-box span[style*="rgb(253, 230, 138)"],
+html.apdm-dark .aiub-na-box span[style*="rgb(241, 245, 249)"] {
+  background: #273247 !important;
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-na-complete-box {
+  background: #112a1f !important;
+  border-color: #10b981 !important;
+}
+
+html.apdm-dark .aiub-reg-course-card.is-dropped {
+  background: linear-gradient(135deg, #27161c 0%, #2f1a22 100%) !important;
+  border-color: #5c222d !important;
+}
+
+html.apdm-dark .aiub-reg-course-card .aiub-reg-course-name {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-reg-course-card.is-dropped .aiub-reg-course-name {
+  color: #fda4af !important;
+}
+
+html.apdm-dark .aiub-reg-course-card .aiub-reg-course-code {
+  color: #60a5fa !important;
+}
+
+html.apdm-dark .aiub-reg-course-card.is-dropped .aiub-reg-course-code {
+  color: #fb7185 !important;
+}
+
+html.apdm-dark .aiub-routine-modal .aiub-routine-title {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-routine-modal .aiub-routine-count,
+html.apdm-dark .aiub-routine-modal .aiub-routine-close-btn {
+  background: #1a2231 !important;
+  color: #e7ecf3 !important;
+  border-color: #38455c !important;
+}
+
+html.apdm-dark .aiub-routine-modal .aiub-routine-block {
+  background: #1a2436 !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark .aiub-routine-modal .aiub-routine-block-title {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark .aiub-routine-modal .aiub-routine-block-time {
+  color: #b7c2d2 !important;
+}
+
+html.apdm-dark .aiub-routine-modal .aiub-routine-block-type,
+html.apdm-dark .aiub-routine-modal .aiub-routine-block-room {
+  background: #101724 !important;
+  color: #93c5fd !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-oc-heading {
+  color: #93c5fd !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-oc-pill {
+  background: #1a2231 !important;
+  color: #93c5fd !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-oc-panel-head {
+  border-bottom-color: #2a3547 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-oc-btn-save:not(.is-saved),
+html.apdm-dark #aiub-filter-root .aiub-oc-btn-clear,
+html.apdm-dark #aiub-filter-root .aiub-oc-btn-reset,
+html.apdm-dark #aiub-filter-root .aiub-oc-time-box {
+  background: #1a2231 !important;
+  border-color: #38455c !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-oc-btn-save:not(.is-saved),
+html.apdm-dark #aiub-filter-root .aiub-oc-btn-reset {
+  color: #93c5fd !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-oc-btn-clear {
+  color: #fda4af !important;
+  border-color: #5c222d !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-oc-chip:not(.is-active) {
+  background: #1a2231 !important;
+  color: #d3dce8 !important;
+  border-color: #38455c !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-sel-slot-row {
+  background: #1a2231 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-sel-slot-room {
+  background: #101724 !important;
+  color: #93c5fd !important;
+  border-color: #2f4364 !important;
+}
+
+html.apdm-dark #aiub-filter-root .aiub-selected-card .text-slate-800,
+html.apdm-dark #aiub-filter-root .aiub-selected-card .text-slate-700,
+html.apdm-dark #aiub-filter-root .aiub-selected-card .text-slate-600 {
+  color: #e7ecf3 !important;
+}
+
+html.apdm-dark #aiub-filter-panel .panel-body,
+html.apdm-dark #aiub-results-container .panel-footer {
+  background: #151c28 !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #aiub-results-container .table th {
+  background: #1a2231 !important;
+  color: #93c5fd !important;
+  border-color: #2a3547 !important;
+}
+
+html.apdm-dark #aiub-results-container .table td {
+  background: #151c28 !important;
+  color: #e7ecf3 !important;
+  border-color: #2a3547 !important;
+}
+
+
+
