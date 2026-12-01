@@ -48,6 +48,19 @@ jobs:
           yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
           "$sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Build debug APK
+        working-directory: Source code of apk/Aiub-Portal-Android
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Upload debug APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aiub-Portal-v1.0.1-debug
+          path: Source code of apk/Aiub-Portal-Android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Restore release signing key
         working-directory: Source code of apk/Aiub-Portal-Android
         run: |
@@ -59,11 +72,11 @@ jobs:
         working-directory: Source code of apk/Aiub-Portal-Android
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      - name: Verify APK signature
+      - name: Verify APK signatures
         working-directory: Source code of apk/Aiub-Portal-Android
-        run: >-
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose
-          app/build/outputs/apk/release/app-release.apk
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
 
       - name: Upload release APK
         if: always()
@@ -74,18 +87,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Clear stale test reports
-        if: always()
-        run: rm -rf artifacts/test-results artifacts/test-results-summary.txt
-
       - name: Run unit tests
-        id: unit_tests
         if: always()
         working-directory: Source code of apk/Aiub-Portal-Android
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
-      - name: Capture unit test report on failure
-        if: always() && steps.unit_tests.outcome == 'failure'
+      - name: Capture unit test report
+        if: always()
         working-directory: Source code of apk/Aiub-Portal-Android
         shell: bash
         run: |
@@ -117,31 +125,41 @@ jobs:
           cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt"
           cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Copy APK to workspace deliverables
+      - name: Copy APKs to workspace deliverables
         if: always()
         shell: bash
         run: |
           mkdir -p artifacts
+          debug_apk="Source code of apk/Aiub-Portal-Android/app/build/outputs/apk/debug/app-debug.apk"
           release_apk="Source code of apk/Aiub-Portal-Android/app/build/outputs/apk/release/app-release.apk"
+          if [[ -f "$debug_apk" ]]; then
+            cp "$debug_apk" artifacts/Aiub-Portal-v1.0.1-debug.apk
+          fi
           if [[ -f "$release_apk" ]]; then
             cp "$release_apk" artifacts/Aiub-Portal-v1.0.1-release.apk
           fi
           ls -lh artifacts/*.apk 2>/dev/null || true
 
-      - name: Publish APK to the current branch
+      - name: Publish APKs to the current branch
         if: always()
         shell: bash
         run: |
-          if ! compgen -G 'artifacts/*.apk' >/dev/null && ! compgen -G 'artifacts/test-results/*.xml' >/dev/null; then
-            echo 'No APK or test report was produced; nothing to publish.'
+          if ! compgen -G 'artifacts/*.apk' >/dev/null; then
+            echo 'No APK was produced; nothing to publish.'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A -f artifacts
+          git add -f artifacts/*.apk
+          if compgen -G 'artifacts/test-results/*.xml' >/dev/null; then
+            git add -f artifacts/test-results/*.xml
+          fi
+          if [[ -f artifacts/test-results-summary.txt ]]; then
+            git add -f artifacts/test-results-summary.txt
+          fi
           if git diff --cached --quiet; then
             echo 'APK deliverables are unchanged.'
             exit 0
           fi
-          git commit -m 'build: add AIUB Portal v1.0.1 release APK'
+          git commit -m 'build: add AIUB Portal v1.0.1 APKs'
           git push origin "HEAD:${GITHUB_REF}"
