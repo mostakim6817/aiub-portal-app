@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width" />
+    <title>Select</title>
+    <link href="/Content/student?v=DCEb17-B-KJIDaoLWyhRV4hdSLRLD46lpUDMwFNksgY1" rel="stylesheet"/>
+
+    
+    
+    <!-- HTML5 Shim and Respond.js IE8 support of HTML5 elements and media queries -->
+    <!--[if lt IE 9]>
+      <script src="https://oss.maxcdn.com/libs/html5shiv/3.7.0/html5shiv.js"></script>
+      <script src="https://oss.maxcdn.com/libs/respond.js/1.3.0/respond.min.js"></script>
+    <![endif]-->
+</head>
+<body ng-app="aiub">
+    <script src="/bundles/student?v=bThr1FlI9_bhBtvMqXlEZiM30-E25co57QlcQ3VIdMk1"></script>
+
+    
+    <div id="dvLoading">
+    </div>
+    <div id="backOpacity"></div>
+    <div class="container">
+        <br />
+        
+
+<div class="row" ng-app="aiub" ng-controller="NotificationController" ng-init="init('/')" ng-click="DocumentClick()">
+    <div class="hidden-lg hidden-md" style="padding: 15px;">
+    </div>
+    <nav class="navbar navbar-default" role="navigation">
+        <div class="topbar-container">
+            <!-- Brand and toggle get grouped for better mobile display -->
+            <div class="navbar-header">
+                <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#bs-example-navbar-collapse-00000000-0000-0000-0000-000000000000">
+                    <span class="sr-only">Toggle navigation</span>
+                    <span class="icon-bar"></span>
+                    <span class="icon-bar"></span>
+                    <span class="icon-bar"></span>
+                </button>
+
+                <a id="navigation-toggler" class="navbar-brand logo" href="/Student">
+                </a>
+
+            </div>
+            <ul class="nav navbar-nav hidden-md hidden-sm hidden-xs">
+                <li><a href="/Student/Course?q=iBpjLWVwA0VqUfd1zzMKvKuQZ4HHzfR0RBG0enAqZLY%3D"><i class="glyphicon glyphicon-list" aria-hidden="true"></i>&nbsp;Courses &amp; Results</a></li>
+                <li><a href="/Student/Registration?q=iBpjLWVwA0Vwz63h67B%2BnA%3D%3D"><i class="glyphicon glyphicon-flash" aria-hidden="true"></i>&nbsp;Registration</a></li>
+                <li><a href="/Student/GradeReport/ByCurriculum?q=mxPlMMGCoVQ%3D"><i class="glyphicon glyphicon-certificate" aria-hidden="true"></i>&nbsp;Grade Report</a></li>
+            </ul>
+            <!-- Collect the nav links, forms, and other content for toggling -->
+            <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-00000000-0000-0000-0000-000000000000">
+                <ul class="nav navbar-nav navbar-right">
+                    <li>
+                        <div id="noti_Counter"></div> <!--SHOW NOTIFICATIONS COUNT.-->
+                        <!--A CIRCLE LIKE BUTTON TO DISPLAY NOTIFICATION DROPDOWN.-->
+                        <a href="#" id="noti_Button">
+                            <div ng-click="SeeNotifications()">&nbsp;&nbsp;<span class="fa fa-bell"></span><span class="hidden-lg hidden-md hidden-sm">&nbsp;Notifications</span></div>
+                        </a>
+
+                        
+                        <!--THE NOTIFICAIONS DROPDOWN BOX.-->
+                        <div id="notifications">
+                            <div style="width: 100%">
+                                <h3>
+                                    Notifications
+                                    <a href="#" class="pull-right" ng-click="DocumentClick()">Close</a>
+                                </h3>
+                            </div>
+                            <div class="col-md-12" style="height: 300px; overflow-y: scroll">
+                                <div ng-show="Notifications.length==0" class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998; text-align: center">
+                                    <b>Nothing to Show....</b>
+                                </div>
+                                <div ng-repeat="notification in Notifications">
+                                    <a href="#" ng-click="GoToUrl(notification)">
+                                        <div class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998;">
+                                            <div class="col-md-1 col-sm-12 col-xs-12 hidden-sm hidden-xs"><small>{{$index+1}}</small></div>
+                                            <div class="col-md-11 col-sm-12 col-xs-12"><small><b>{{notification.Message}}</b></small><br /><small>{{notification.Duration}}</small></div>
+                                            
+                                        </div>
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="seeAll"><a href="#" ng-click="GoToNotification1('/Student/Notification')">See All</a></div>
+                        </div>
+                    </li>
+                    <li class="dropdown">
+                        <a href="#" class="dropdown-toggle" data-toggle="dropdown">
+                            <span class="fa fa-cog"></span><span class="hidden-lg hidden-md hidden-sm">&nbsp;Settings</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <div class="arrow top"></div>
+                            <li><a href="/Student/Credential/ChangePassword">Change Password</a></li>
+                            
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="/Login/Logout">
+                            <span class="fa fa-sign-out"></span><span class="hidden-lg hidden-md hidden-sm">Log Out</span>
+                        </a>
+                    </li>
+                </ul>
+                <ul class="nav navbar-nav navbar-right">
+                    <li>
+                        <p class="navbar-text navbar-right" style="padding-right: 10px;">Welcome <a href="/Student/Home/Profile" class="navbar-link"><small>MOSTAKIM, MD.</small></a></p>
+                    </li>
+                </ul>
+
+
+
+
+                
+
+
+
+
+
+
+
+            </div>
+            <!-- /.navbar-collapse -->
+        </div>
+
+    </nav>
+
+</div>
+
+<style>
+    /* A CIRCLE LIKE BUTTON IN THE TOP MENU. */
+    #noti_Button {
+        margin: 0px 0px 0px -8px;
+    }
+
+    /* THE POPULAR RED NOTIFICATIONS COUNTER. */
+    #noti_Counter {
+        display: block;
+        position: absolute;
+        background: #E1141E;
+        color: #FFF;
+        font-size: 12px;
+        font-weight: normal;
+        padding: 1px 3px;
+        margin: -8px 0 0 25px;
+        border-radius: 2px;
+        -moz-border-radius: 2px;
+        -webkit-border-radius: 2px;
+        z-index: 1;
+    }
+
+
+    /* THE NOTIFICAIONS WINDOW. THIS REMAINS HIDDEN WHEN THE PAGE LOADS. */
+    #notifications {
+        display: none;
+        width: 430px;
+        position: absolute;
+        top: 35px;
+        right: 0;
+        background: #FFF;
+        border: solid 1px rgba(100, 100, 100, .20);
+        -webkit-box-shadow: 0 3px 8px rgba(0, 0, 0, .20);
+        z-index: 9000;
+    }
+
+
+
+    @media (max-width: 770px) {
+
+        #noti_Counter {
+            display: block;
+            position: absolute;
+            background: #E1141E;
+            color: #FFF;
+            font-size: 12px;
+            font-weight: normal;
+            padding: 1px 3px;
+            margin: -25px 0 0 25px;
+            border-radius: 2px;
+            -moz-border-radius: 2px;
+            -webkit-border-radius: 2px;
+            z-index: 1;
+        }
+
+        #notifications {
+            display: block;
+            width: 300px;
+            position: sticky;
+            top: 35px;
+            right: 10px;
+            background: #FFF;
+            border: solid 1px rgba(100, 100, 100, .20);
+            -webkit-box-shadow: 0 3px 8px rgba(0, 0, 0, .20);
+            z-index: 9000;
+        }
+    }
+
+    /* AN ARROW LIKE STRUCTURE JUST OVER THE NOTIFICATIONS WINDOW */
+    /*#notifications:before {
+            content: '';
+            display: block;
+            width: 0;
+            height: 0;
+            color: transparent;
+            border: 10px solid #CCC;
+            border-color: transparent transparent #FFF;
+            margin-top: -20px;
+            margin-left: 10px;
+        }*/
+
+    h3 {
+        display: block;
+        color: #333;
+        background: #FFF;
+        font-weight: bold;
+        font-size: 13px;
+        padding: 8px;
+        margin: 0;
+        border-bottom: solid 1px rgba(100, 100, 100, .30);
+    }
+
+    .seeAll {
+        background: #F6F7F8;
+        padding: 8px;
+        font-size: 12px;
+        font-weight: bold;
+        border-top: solid 1px rgba(100, 100, 100, .30);
+        text-align: center;
+    }
+
+        .seeAll a {
+            color: #3b5998;
+        }
+
+            .seeAll a:hover {
+                background: #F6F7F8;
+                color: #3b5998;
+                text-decoration: underline;
+            }
+</style>
+
+
+
+<script>
+    $(document).ready(function () {
+
+        $('#noti_Button').click(function () {
+            return false;
+        });
+
+        $('#notifications').click(function () {
+            return false;       // DO NOTHING WHEN CONTAINER IS CLICKED.
+        });
+    });
+</script>
+
+        <div class="portal-body">
+            
+
+<div ng-app="aiub" ng-controller="Registration2Controller" ng-init="Init('/')" class="margin5">
+    
+        <br />
+    
+<div ng-show="Timer==0">
+	<div class="row">
+		<div class="col-md-12 text-center">
+			<button class="btn btn-info" data-toggle="modal" data-target="#myModal">Show Registered Sections</button>
+			
+			
+				<a href="#" type="button" onclick="alert('Your pre-registration is confirmed.')" class="btn btn-danger">Confirm Pre-Registration</a>
+		</div>
+	</div>
+	<br />
+	<table class="table table-bordered">
+		<tr>
+			<td style="width: 100px">
+				Student ID
+			</td>
+			<td style="width: 10px">:</td>
+			<td style="width: 100px">
+				{{Registration.Student.StudentID}}
+			</td>
+			<td style="width: 150px">
+					<span>Pre-Registration For</span>
+
+			</td>
+			<td style="width: 10px">:</td>
+			<td style="width: 150px">
+				{{Registration.Semester.Title}}
+			</td>
+			<td style="width: 100px">
+				Credits
+			</td>
+			<td style="width: 10px">:</td>
+			<td>
+				{{Credit()}}
+			</td>
+		</tr>
+			<tr>
+				<td style="width: 100px">
+					<b>Payment Option</b>
+				</td>
+				<td style="width: 10px">:</td>
+				<td colspan="8">
+					<select id="paymentSystemId" class="form-control">
+						<option value="0">None</option>
+						<option value="1">I want to pay in two installments (First Installment:60%, Second Installment:40%) or Full Payment</option>
+						<option value="2">I want to pay in three installments (First Installment:40%, Second Installment:30%, Third Installment:30%) or Full Payment</option>
+					</select>
+				</td>
+			</tr>
+	</table>
+	<div ng-repeat="c in Registration.Curriculums" class="margin5">
+		<fieldset>
+			<legend>
+				<span>{{c.Title}}</span>
+			</legend>
+			<div ng-repeat="rc in Registration.RegisterableCourses | filter:{CurriculumID:c.ID}"
+				 ng-class-odd="'offered-course-row-odd'" ng-class-even="'offered-course-row-even'" class="padding10">
+				<label>
+					{{rc.Title}}
+					&nbsp;&nbsp;&nbsp;<span class="label label-primary">{{rc.LecCredit}}-{{rc.SciCredit}}-{{rc.CompCredit}}-{{rc.LanCredit}}-{{rc.StudioCredit}}</span>
+					&nbsp;&nbsp;&nbsp;<span class="label label-warning">{{rc.Status}}</span>
+					&nbsp;&nbsp;&nbsp;<a href="#" class="label label-success" style="cursor: pointer" ng-click="LoadSections(rc)">Load Section</a>
+					
+					&nbsp;&nbsp;&nbsp;<span ng-show="rc.LoadTime" class="text-info">[ You will be able to press 'Load Section' after <b class="text-success">{{rc.Timer}} seconds</b>  ]</span>
+				</label>
+				<div ng-show="!rc.RegisterableSections.length && rc.LoadSection==false" class="margin5 text-warning">Sections have not yet loaded. If you wish to register for this course, please click <b>"Load Section"</b>.</div>
+				<div ng-show="!rc.RegisterableSections.length && rc.LoadSection==true" class="margin5 text-info">No Section is available for at this moment. You can wait till departments offer new sections or you can register other courses.</div>
+				<table class="offered-section">
+					<tr ng-repeat="s in rc.RegisterableSections">
+
+						<td>
+							<input type="checkbox" ng-model="s.Registered" ng-change="RegisterUnregisterSection(s)">
+						</td>
+						<td><span style="color: steelblue; font-weight: bold">{{s.ClassID}}</span> </td>
+						<td>|&nbsp;<span style="color: slateblue; font-weight: bold">{{s.Title}}</span>&nbsp;|</td>
+						<td>[{{s.StudentCount}}/{{s.Capacity}}]</td>
+						<td>{{s.Routine}}</td>
+					</tr>
+				</table>
+			</div>
+		</fieldset>
+		<br />
+	</div>
+	<!-- Modal -->
+	<div class="modal fade" id="myModal" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
+		<div class="modal-dialog" style="width: 800px">
+			<div class="modal-content">
+				<div class="modal-header">
+					<button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
+					<h4 class="modal-title" id="myModalLabel">Registered Sections</h4>
+				</div>
+				<div class="modal-body">
+					<table class="table table-bordered">
+						<tr>
+							<td style="width: 100px">
+								Student ID
+							</td>
+							<td style="width: 10px">:</td>
+							<td style="width: 100px">
+								{{Registration.Student.StudentID}}
+							</td>
+							<td style="width: 150px">
+								Pre-Registration For
+							</td>
+							<td style="width: 10px">:</td>
+							<td style="width: 150px">
+								{{Registration.Semester.Title}}
+							</td>
+
+						</tr>
+					</table>
+					<div ng-repeat="rc in Registration.RegisterableCourses">
+
+						<div ng-repeat="s in rc.RegisterableSections | filter:{Registered:true}">
+							<div class="row">
+								<div class="col-md-1"><span style="color: steelblue; font-weight: bold">{{s.ClassID}}</span></div>
+								<div class="col-md-7">
+									<span style="color: slateblue; font-weight: bold">{{s.Description}}</span>
+									<div><small>{{s.Routine}}</small></div>
+									<div>&nbsp;</div>
+								</div>
+								<div class="col-md-2">{{rc.LecCredit}}-{{rc.SciCredit}}-{{rc.CompCredit}}-{{rc.LanCredit}}-{{rc.StudioCredit}}</div>
+								<div class="col-md-1">{{s.StudentCount}}/{{s.Capacity}}</div>
+								<div class="col-md-1">
+									<a class="btn btn-info btn-xs" ng-click="UnregisterSection(s)"><i class="glyphicon glyphicon-remove"></i></a>
+
+								</div>
+							</div>
+
+						</div>
+
+					</div>
+					<br />
+					<table class="table table-bordered">
+						<tr>
+							<td>
+								<span class="pull-right">Credits</span>
+							</td>
+							<td style="width: 10px">:</td>
+							<td style="width: 250px">
+								{{Credit()}}
+							</td>
+						</tr>
+					</table>
+				</div>
+			</div>
+			<!-- /.modal-content -->
+		</div>
+		<!-- /.modal-dialog -->
+	</div>
+	<!-- /.modal -->
+	<!-- Modal -->
+	<div class="modal fade" id="preReqModal" tabindex="-1" role="dialog" aria-labelledby="preReqModalLabel" aria-hidden="true">
+		<div class="modal-dialog" style="width: 800px">
+			<div class="modal-content">
+				<div class="modal-header">
+					<button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
+					<h4 class="modal-title" id="preReqModalLabel">Prerequisite Issues</h4>
+				</div>
+                <div class="modal-body">
+                    <table class="table table-bordered">
+                        <tr class="text-center">
+                            <th class="text-center">
+                                Registered Section
+                            </th>
+                            <th class="text-center">
+                                Incomplete Prerequisites
+                            </th>
+                        </tr>
+                        <tr class="text-center" ng-repeat="rc in RegisteredCourses">
+							<td class="text-center">
+								{{rc.RegisteredSection}}
+							</td>
+							<td class="text-center">
+								{{rc.IncompletePrerequisite}}
+							</td>
+                        </tr>
+                    </table>
+                </div>
+                <div class="modal-footer">
+					<p class="text-center">
+                        <b>
+                            Registration for these courses requires successful completion of the prerequisite courses. If the prerequisites are not completed,
+                            the currently registered courses will be removed from your registration.
+                        </b>
+                        <br/>
+                        <input type="checkbox" id="chkTerms" ng-model="IsTermAgree" /> &nbsp; <b class="text-info">I agree with the terms & conditions.</b>
+					</p>
+                    <button class="btn btn-sm btn-info" ng-click="ConfirmPreReqTerm('True','/Student/Registration/Confirm?q=wH3kcjK5E2sh7CxxiwjKNOXOzAcdBQmvidVVjbe9kbt3TWl0uyUqpv0NtfCkYCr55IqlngMHOE1LMKuou6mPAWolV8oqFKzW','/Student/Registration/Confirm?q=wH3kcjK5E2sh7CxxiwjKNOXOzAcdBQmvidVVjbe9kbt3TWl0uyUqpv0NtfCkYCr55IqlngMHOE1LMKuou6mPAQ9cgOLvmPct','/Student/Registration/Confirm?q=wH3kcjK5E2sh7CxxiwjKNOXOzAcdBQmvidVVjbe9kbt3TWl0uyUqpv0NtfCkYCr55IqlngMHOE1LMKuou6mPAQHKi96BiKQy')">Confirm</button>
+                </div>
+			</div>
+			<!-- /.modal-content -->
+		</div>
+		<!-- /.modal-dialog -->
+	</div>
+	<!-- /.modal -->
+</div>
+    <div ng-show="Timer>0">
+        <div class="alert alert-info text-center">
+            <b style="font-size: 15px">Your registration will start within <span style="color: green">{{Timer}} seconds</span>. Please do not refresh this page otherwise you will have to wait for another <span style="color: red">60 seconds</span>.</b>
+        </div>
+    </div>
+</div>
+
+
+        </div>
+        
+    <script type="text/javascript">
+        $(document).ready(function () {
+            
+
+
+            $('#btnShowAssesment').click(function () {
+                var semesterId = 784 + "";
+
+                var methodUrl = "/Student/Accounts/RegistrationAssesment";
+                var parameters = { "semesterId": semesterId };
+
+                ProgresBar("show");
+                $.ajax({
+                    type: "GET",
+                    url: methodUrl,
+                    data: parameters,
+                    async: true,
+                    cache: false,
+                    success: function (data) {
+                        ProgresBar("hide");
+                        callInfoModal("Assesment", data, 200, 500);
+                    },
+                    error: function (result) {
+                        ProgresBar("hide");
+                    }
+                });
+            });
+        });
+    </script>
+
+    </div>
+
+    <script>
+        $(document).ready(function () {
+
+            let devtoolsOpen = false;
+
+            const checkDevTools = function () {
+                const start = performance.now();
+                debugger; // This will slow down if DevTools is open
+                const timeTaken = performance.now() - start;
+
+                devtoolsOpen = timeTaken > 100; // Adjust the threshold as needed
+                if (devtoolsOpen) {
+                    window.location.href = '/Student'; // Redirect to another page
+                }
+            };
+
+            setInterval(checkDevTools, 1000);
+        });
+    </script>
+</body>
+</html>
+
+

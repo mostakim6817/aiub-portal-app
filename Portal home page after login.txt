@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width" />
+    <title>Index</title>
+    <link href="/Content/student?v=DCEb17-B-KJIDaoLWyhRV4hdSLRLD46lpUDMwFNksgY1" rel="stylesheet"/>
+
+    
+    
+	
+	<style>
+		.drawer-controls {
+			padding-top: 10px;
+		}
+	</style>
+
+    <!-- HTML5 Shim and Respond.js IE8 support of HTML5 elements and media queries -->
+    <!--[if lt IE 9]>
+      <script src="https://oss.maxcdn.com/libs/html5shiv/3.7.0/html5shiv.js"></script>
+      <script src="https://oss.maxcdn.com/libs/respond.js/1.3.0/respond.min.js"></script>
+    <![endif]-->
+</head>
+<body ng-app="aiub">
+    <script src="/bundles/student?v=bThr1FlI9_bhBtvMqXlEZiM30-E25co57QlcQ3VIdMk1"></script>
+
+    
+    <div id="dvLoading">
+    </div>
+    <div id="backOpacity"></div>
+    <div class="container">
+        <br />
+        
+
+<div class="row" ng-app="aiub" ng-controller="NotificationController" ng-init="init('/')" ng-click="DocumentClick()">
+    <div class="hidden-lg hidden-md" style="padding: 15px;">
+    </div>
+    <nav class="navbar navbar-default" role="navigation">
+        <div class="topbar-container">
+            <!-- Brand and toggle get grouped for better mobile display -->
+            <div class="navbar-header">
+                <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#bs-example-navbar-collapse-00000000-0000-0000-0000-000000000000">
+                    <span class="sr-only">Toggle navigation</span>
+                    <span class="icon-bar"></span>
+                    <span class="icon-bar"></span>
+                    <span class="icon-bar"></span>
+                </button>
+
+                <a id="navigation-toggler" class="navbar-brand logo" href="/Student/Home/Index/5">
+                </a>
+
+            </div>
+            <ul class="nav navbar-nav hidden-md hidden-sm hidden-xs">
+                <li><a href="/Student/Course?q=iBpjLWVwA0VqUfd1zzMKvKuQZ4HHzfR0RBG0enAqZLY%3D"><i class="glyphicon glyphicon-list" aria-hidden="true"></i>&nbsp;Courses &amp; Results</a></li>
+                <li><a href="/Student/Registration?q=iBpjLWVwA0Vwz63h67B%2BnA%3D%3D"><i class="glyphicon glyphicon-flash" aria-hidden="true"></i>&nbsp;Registration</a></li>
+                <li><a href="/Student/GradeReport/ByCurriculum?q=mxPlMMGCoVQ%3D"><i class="glyphicon glyphicon-certificate" aria-hidden="true"></i>&nbsp;Grade Report</a></li>
+            </ul>
+            <!-- Collect the nav links, forms, and other content for toggling -->
+            <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-00000000-0000-0000-0000-000000000000">
+                <ul class="nav navbar-nav navbar-right">
+                    <li>
+                        <div id="noti_Counter"></div> <!--SHOW NOTIFICATIONS COUNT.-->
+                        <!--A CIRCLE LIKE BUTTON TO DISPLAY NOTIFICATION DROPDOWN.-->
+                        <a href="#" id="noti_Button">
+                            <div ng-click="SeeNotifications()">&nbsp;&nbsp;<span class="fa fa-bell"></span><span class="hidden-lg hidden-md hidden-sm">&nbsp;Notifications</span></div>
+                        </a>
+
+                        
+                        <!--THE NOTIFICAIONS DROPDOWN BOX.-->
+                        <div id="notifications">
+                            <div style="width: 100%">
+                                <h3>
+                                    Notifications
+                                    <a href="#" class="pull-right" ng-click="DocumentClick()">Close</a>
+                                </h3>
+                            </div>
+                            <div class="col-md-12" style="height: 300px; overflow-y: scroll">
+                                <div ng-show="Notifications.length==0" class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998; text-align: center">
+                                    <b>Nothing to Show....</b>
+                                </div>
+                                <div ng-repeat="notification in Notifications">
+                                    <a href="#" ng-click="GoToUrl(notification)">
+                                        <div class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998;">
+                                            <div class="col-md-1 col-sm-12 col-xs-12 hidden-sm hidden-xs"><small>{{$index+1}}</small></div>
+                                            <div class="col-md-11 col-sm-12 col-xs-12"><small><b>{{notification.Message}}</b></small><br /><small>{{notification.Duration}}</small></div>
+                                            
+                                        </div>
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="seeAll"><a href="#" ng-click="GoToNotification1('/Student/Notification')">See All</a></div>
+                        </div>
+                    </li>
+                    <li class="dropdown">
+                        <a href="#" class="dropdown-toggle" data-toggle="dropdown">
+                            <span class="fa fa-cog"></span><span class="hidden-lg hidden-md hidden-sm">&nbsp;Settings</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <div class="arrow top"></div>
+                            <li><a href="/Student/Credential/ChangePassword">Change Password</a></li>
+                            
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="/Login/Logout">
+                            <span class="fa fa-sign-out"></span><span class="hidden-lg hidden-md hidden-sm">Log Out</span>
+                        </a>
+                    </li>
+                </ul>
+                <ul class="nav navbar-nav navbar-right">
+                    <li>
+                        <p class="navbar-text navbar-right" style="padding-right: 10px;">Welcome <a href="/Student/Home/Profile" class="navbar-link"><small>MOSTAKIM, MD.</small></a></p>
+                    </li>
+                </ul>
+
+
+
+
+                
+
+
+
+
+
+
+
+            </div>
+            <!-- /.navbar-collapse -->
+        </div>
+
+    </nav>
+
+</div>
+
+<style>
+    /* A CIRCLE LIKE BUTTON IN THE TOP MENU. */
+    #noti_Button {
+        margin: 0px 0px 0px -8px;
+    }
+
+    /* THE POPULAR RED NOTIFICATIONS COUNTER. */
+    #noti_Counter {
+        display: block;
+        position: absolute;
+        background: #E1141E;
+        color: #FFF;
+        font-size: 12px;
+        font-weight: normal;
+        padding: 1px 3px;
+        margin: -8px 0 0 25px;
+        border-radius: 2px;
+        -moz-border-radius: 2px;
+        -webkit-border-radius: 2px;
+        z-index: 1;
+    }
+
+
+    /* THE NOTIFICAIONS WINDOW. THIS REMAINS HIDDEN WHEN THE PAGE LOADS. */
+    #notifications {
+        display: none;
+        width: 430px;
+        position: absolute;
+        top: 35px;
+        right: 0;
+        background: #FFF;
+        border: solid 1px rgba(100, 100, 100, .20);
+        -webkit-box-shadow: 0 3px 8px rgba(0, 0, 0, .20);
+        z-index: 9000;
+    }
+
+
+
+    @media (max-width: 770px) {
+
+        #noti_Counter {
+            display: block;
+            position: absolute;
+            background: #E1141E;
+            color: #FFF;
+            font-size: 12px;
+            font-weight: normal;
+            padding: 1px 3px;
+            margin: -25px 0 0 25px;
+            border-radius: 2px;
+            -moz-border-radius: 2px;
+            -webkit-border-radius: 2px;
+            z-index: 1;
+        }
+
+        #notifications {
+            display: block;
+            width: 300px;
+            position: sticky;
+            top: 35px;
+            right: 10px;
+            background: #FFF;
+            border: solid 1px rgba(100, 100, 100, .20);
+            -webkit-box-shadow: 0 3px 8px rgba(0, 0, 0, .20);
+            z-index: 9000;
+        }
+    }
+
+    /* AN ARROW LIKE STRUCTURE JUST OVER THE NOTIFICATIONS WINDOW */
+    /*#notifications:before {
+            content: '';
+            display: block;
+            width: 0;
+            height: 0;
+            color: transparent;
+            border: 10px solid #CCC;
+            border-color: transparent transparent #FFF;
+            margin-top: -20px;
+            margin-left: 10px;
+        }*/
+
+    h3 {
+        display: block;
+        color: #333;
+        background: #FFF;
+        font-weight: bold;
+        font-size: 13px;
+        padding: 8px;
+        margin: 0;
+        border-bottom: solid 1px rgba(100, 100, 100, .30);
+    }
+
+    .seeAll {
+        background: #F6F7F8;
+        padding: 8px;
+        font-size: 12px;
+        font-weight: bold;
+        border-top: solid 1px rgba(100, 100, 100, .30);
+        text-align: center;
+    }
+
+        .seeAll a {
+            color: #3b5998;
+        }
+
+            .seeAll a:hover {
+                background: #F6F7F8;
+                color: #3b5998;
+                text-decoration: underline;
+            }
+</style>
+
+
+
+<script>
+    $(document).ready(function () {
+
+        $('#noti_Button').click(function () {
+            return false;
+        });
+
+        $('#notifications').click(function () {
+            return false;       // DO NOTHING WHEN CONTAINER IS CLICKED.
+        });
+    });
+</script>
+
+        <div class="portal-body">
+            
+
+<div id="drawerExample" class="drawer dw-xs-8 dw-sm-6 dw-md-4 fold hidden-lg hidden-md" aria-labelledby="drawerExample">
+	<div class="drawer-controls">
+		<a href="#drawerExample" data-toggle="drawer" aria-foldedopen="false" aria-controls="drawerExample" class="drawer-menu-link">
+			<i class="fa fa-2x fa-bars" aria-hidden="true"></i>
+		</a>
+	</div>
+
+	<div class="drawer-contents">
+		
+		<div class="drawer-body">
+
+
+<div class="panel-group" id="accordion0af9483d-bbd2-4c59-af8d-dbf4007f3058" role="tablist" aria-multiselectable="true">
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading7a674e13-4063-4c35-bdae-2dec7939b056">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion0af9483d-bbd2-4c59-af8d-dbf4007f3058" href="#collapse7a674e13-4063-4c35-bdae-2dec7939b056" aria-expanded="false" aria-controls="collapse7a674e13-4063-4c35-bdae-2dec7939b056" class="collapsed">
+                    <i class="fa fa-bar-chart-o"></i>&nbsp;Academics
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapse7a674e13-4063-4c35-bdae-2dec7939b056" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading7a674e13-4063-4c35-bdae-2dec7939b056" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a href="/Student/Course?q=iBpjLWVwA0VqUfd1zzMKvKuQZ4HHzfR0RBG0enAqZLY%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-list"></span>&nbsp;Courses &amp; Results
+                </a>
+                <a href="/Student/Registration?q=iBpjLWVwA0Vwz63h67B%2BnA%3D%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-flash"></span>&nbsp;Registration
+                </a>
+                <a href="/Student/Adrop/DropApplication?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-flash"></span>&nbsp;Drop Application
+                </a>
+                <a href="/Student/Section/Offered?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-list-alt"></span>&nbsp;Offered Courses
+                </a>
+                <a href="/Student/Curriculum?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-tasks"></span>&nbsp;My Curriculum
+                </a>
+                <a href="/Student/Accounts?q=6Pzj5wBh8sg%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-usd"></span>&nbsp;Financials
+                </a>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="headingc9dd6f58-eac3-47d6-9878-cd85ec91d4fe">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordionc9dd6f58-eac3-47d6-9878-cd85ec91d4fe" href="#collapsec9dd6f58-eac3-47d6-9878-cd85ec91d4fe" aria-expanded="false" aria-controls="collapsec9dd6f58-eac3-47d6-9878-cd85ec91d4fe" class="collapsed">
+                    <i class="glyphicon glyphicon-certificate"></i>&nbsp;Grade Reports
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapsec9dd6f58-eac3-47d6-9878-cd85ec91d4fe" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headingc9dd6f58-eac3-47d6-9878-cd85ec91d4fe" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a href="/Student/GradeReport/ByCurriculum?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-certificate"></span>&nbsp; By Curriculum</a>
+                <a href="/Student/GradeReport/BySemester?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-certificate"></span>&nbsp;By Semester</a>
+            </div>
+        </div>
+    </div>
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="headinga338859f-d011-4dff-ad54-83c8144c4c4c">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion0af9483d-bbd2-4c59-af8d-dbf4007f3058" href="#collapsea338859f-d011-4dff-ad54-83c8144c4c4c" aria-expanded="false" aria-controls="collapsea338859f-d011-4dff-ad54-83c8144c4c4c" class="collapsed">
+                    <i class="fa fa-edit"></i> Library
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapsea338859f-d011-4dff-ad54-83c8144c4c4c" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headinga338859f-d011-4dff-ad54-83c8144c4c4c" aria-expanded="false">
+			<div>
+				<a href="/Student/Library/SearchBooks?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-search"></span>&nbsp;Search Book</a>
+				<a href="/Student/Library/CurrentBorrows?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Current Borrows</a>
+				<a href="/Student/Library/BorrowHistory?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star-empty"></span>&nbsp;Borrow History</a>
+				<a href="/Student/Library/Financials?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-usd"></span>&nbsp;Financial</a>
+				
+				
+				
+				<a href="/Student/Library/UGC?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;UGC  Digital Library (UDL) E-Resources</a>
+				<a href="/Student/Library/SAGE?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;SAGE</a>
+				<a href="/Student/Library/Electronicjournals?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;INASP (Electronic Journals)</a>
+				<a href="/Student/Library/Research4Life?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Research4Life</a>
+				<a href="/Student/Library/BDLEX?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Online Legal Research Database Bangladesh - BDLEX</a>
+				<a href="/Student/Library/IOP?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;IOP Science Journals</a>
+				<a href="/Student/Library/EBooks?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-search"></span>&nbsp;EBooks</a>
+			</div>
+        </div>
+    </div>
+
+
+    
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading6fe45e2e-d082-444e-bfc7-1b924f55ea7a">
+            <h4 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion0af9483d-bbd2-4c59-af8d-dbf4007f3058" href="#collapse6fe45e2e-d082-444e-bfc7-1b924f55ea7a" aria-expanded="false" aria-controls="collapse6fe45e2e-d082-444e-bfc7-1b924f55ea7a" class="collapsed">
+                    <i class="fa fa-picture-o"></i> Others
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h4>
+        </div>
+
+        <div id="collapse6fe45e2e-d082-444e-bfc7-1b924f55ea7a" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading6fe45e2e-d082-444e-bfc7-1b924f55ea7a" aria-expanded="false">
+            <div>
+                <a href="/Student/Application?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Applications</a>
+                <a href="/Student/SRGApplication?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Research Grant Application</a>
+                <a href="/Student/ParkingApplication" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Parking Applications</a>
+                
+                    <a href="/Student/SwimmingApplication" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Swimming Applications</a>
+                
+
+                                <a href="/Student/Home/OfficialForms?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-download"></span>&nbsp;Download Forms</a>
+                
+            </div>
+        </div>
+    </div>
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="headingd0b4d98d-0fd7-4094-9f06-2cd1ab5523be">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion0af9483d-bbd2-4c59-af8d-dbf4007f3058" href="#collapsed0b4d98d-0fd7-4094-9f06-2cd1ab5523be" aria-expanded="false" aria-controls="collapsed0b4d98d-0fd7-4094-9f06-2cd1ab5523be" class="collapsed">
+                    <i class="fa fa-table"></i> Messages
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapsed0b4d98d-0fd7-4094-9f06-2cd1ab5523be" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headingd0b4d98d-0fd7-4094-9f06-2cd1ab5523be" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a target="_blank" href="/Message/Email" class="list-group-item"><span class="glyphicon glyphicon-envelope"></span>&nbsp;Mail Box</a>
+            </div>
+        </div>
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+
+</div>
+
+		</div>
+
+	</div>
+
+</div>
+<div class="row">
+
+	<div id="navigation-bar" class="col-md-3 hidden-xs hidden-sm">
+
+
+<div class="panel-group" id="accordion446533c1-2c97-4733-b748-d7579c3ed994" role="tablist" aria-multiselectable="true">
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading4e98946a-3482-4a09-aa57-ee3ad458a165">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion446533c1-2c97-4733-b748-d7579c3ed994" href="#collapse4e98946a-3482-4a09-aa57-ee3ad458a165" aria-expanded="false" aria-controls="collapse4e98946a-3482-4a09-aa57-ee3ad458a165" class="collapsed">
+                    <i class="fa fa-bar-chart-o"></i>&nbsp;Academics
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapse4e98946a-3482-4a09-aa57-ee3ad458a165" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading4e98946a-3482-4a09-aa57-ee3ad458a165" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a href="/Student/Course?q=iBpjLWVwA0VqUfd1zzMKvKuQZ4HHzfR0RBG0enAqZLY%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-list"></span>&nbsp;Courses &amp; Results
+                </a>
+                <a href="/Student/Registration?q=iBpjLWVwA0Vwz63h67B%2BnA%3D%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-flash"></span>&nbsp;Registration
+                </a>
+                <a href="/Student/Adrop/DropApplication?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-flash"></span>&nbsp;Drop Application
+                </a>
+                <a href="/Student/Section/Offered?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-list-alt"></span>&nbsp;Offered Courses
+                </a>
+                <a href="/Student/Curriculum?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-tasks"></span>&nbsp;My Curriculum
+                </a>
+                <a href="/Student/Accounts?q=6Pzj5wBh8sg%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-usd"></span>&nbsp;Financials
+                </a>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="headingc5be484d-bfd0-4af5-b471-e60dd2b2cbd5">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordionc5be484d-bfd0-4af5-b471-e60dd2b2cbd5" href="#collapsec5be484d-bfd0-4af5-b471-e60dd2b2cbd5" aria-expanded="false" aria-controls="collapsec5be484d-bfd0-4af5-b471-e60dd2b2cbd5" class="collapsed">
+                    <i class="glyphicon glyphicon-certificate"></i>&nbsp;Grade Reports
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapsec5be484d-bfd0-4af5-b471-e60dd2b2cbd5" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headingc5be484d-bfd0-4af5-b471-e60dd2b2cbd5" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a href="/Student/GradeReport/ByCurriculum?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-certificate"></span>&nbsp; By Curriculum</a>
+                <a href="/Student/GradeReport/BySemester?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-certificate"></span>&nbsp;By Semester</a>
+            </div>
+        </div>
+    </div>
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading36412245-076c-47b2-bd6d-3589608ca93a">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion446533c1-2c97-4733-b748-d7579c3ed994" href="#collapse36412245-076c-47b2-bd6d-3589608ca93a" aria-expanded="false" aria-controls="collapse36412245-076c-47b2-bd6d-3589608ca93a" class="collapsed">
+                    <i class="fa fa-edit"></i> Library
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapse36412245-076c-47b2-bd6d-3589608ca93a" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading36412245-076c-47b2-bd6d-3589608ca93a" aria-expanded="false">
+			<div>
+				<a href="/Student/Library/SearchBooks?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-search"></span>&nbsp;Search Book</a>
+				<a href="/Student/Library/CurrentBorrows?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Current Borrows</a>
+				<a href="/Student/Library/BorrowHistory?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star-empty"></span>&nbsp;Borrow History</a>
+				<a href="/Student/Library/Financials?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-usd"></span>&nbsp;Financial</a>
+				
+				
+				
+				<a href="/Student/Library/UGC?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;UGC  Digital Library (UDL) E-Resources</a>
+				<a href="/Student/Library/SAGE?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;SAGE</a>
+				<a href="/Student/Library/Electronicjournals?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;INASP (Electronic Journals)</a>
+				<a href="/Student/Library/Research4Life?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Research4Life</a>
+				<a href="/Student/Library/BDLEX?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Online Legal Research Database Bangladesh - BDLEX</a>
+				<a href="/Student/Library/IOP?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;IOP Science Journals</a>
+				<a href="/Student/Library/EBooks?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-search"></span>&nbsp;EBooks</a>
+			</div>
+        </div>
+    </div>
+
+
+    
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading07004f16-e489-4415-bd36-cadc4f1259f7">
+            <h4 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion446533c1-2c97-4733-b748-d7579c3ed994" href="#collapse07004f16-e489-4415-bd36-cadc4f1259f7" aria-expanded="false" aria-controls="collapse07004f16-e489-4415-bd36-cadc4f1259f7" class="collapsed">
+                    <i class="fa fa-picture-o"></i> Others
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h4>
+        </div>
+
+        <div id="collapse07004f16-e489-4415-bd36-cadc4f1259f7" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading07004f16-e489-4415-bd36-cadc4f1259f7" aria-expanded="false">
+            <div>
+                <a href="/Student/Application?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Applications</a>
+                <a href="/Student/SRGApplication?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Research Grant Application</a>
+                <a href="/Student/ParkingApplication" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Parking Applications</a>
+                
+                    <a href="/Student/SwimmingApplication" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Swimming Applications</a>
+                
+
+                                <a href="/Student/Home/OfficialForms?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-download"></span>&nbsp;Download Forms</a>
+                
+            </div>
+        </div>
+    </div>
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="headingbfe471a4-3bec-45b7-86e6-f36fb232b118">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion446533c1-2c97-4733-b748-d7579c3ed994" href="#collapsebfe471a4-3bec-45b7-86e6-f36fb232b118" aria-expanded="false" aria-controls="collapsebfe471a4-3bec-45b7-86e6-f36fb232b118" class="collapsed">
+                    <i class="fa fa-table"></i> Messages
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapsebfe471a4-3bec-45b7-86e6-f36fb232b118" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headingbfe471a4-3bec-45b7-86e6-f36fb232b118" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a target="_blank" href="/Message/Email" class="list-group-item"><span class="glyphicon glyphicon-envelope"></span>&nbsp;Mail Box</a>
+            </div>
+        </div>
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+
+</div>
+
+	</div>
+	<div id="main-content" class="col-md-9 col-xs-12">
+		
+
+<div class="row">
+	<div class="col-sm-12 col-xs-12 col-md-12">
+
+								
+
+
+
+
+
+
+
+			<div class="alert alert-success" style="padding: 5px">
+				<b>Please use this below information for log in to Microsoft Teams.</b>
+				<div class="row">
+					<div class="col-md-6">
+						<table class="table table-bordered" style="border-width: 5px">
+							<tr>
+								<td>
+									<b>User Name</b>
+								</td>
+								<td style="width: 5px">
+									<b>:</b>
+								</td>
+								<td>
+									<b>
+										25-62955-2@student.aiub.edu
+									</b>
+								</td>
+							</tr>
+							<tr>
+								<td>
+									<b>Password</b>
+								</td>
+								<td>
+									<b>:</b>
+								</td>
+								<td>
+									<b>
+										Z^507649086734of
+									</b>
+								</td>
+							</tr>
+						</table>
+					</div>
+					<div class="col-md-6">
+						<div class="thumbnail">
+							<div class="caption">
+								<b>How to log in to Microsoft Teams with one time password.</b>
+							</div>
+							<p><a href="/Content/OfficialForms/Student/MicrosoftTeams.pdf" class="btn btn-primary" role="button" target="_blank">Download</a> </p>
+						</div>
+					</div>
+				</div>
+			</div>
+
+		<div class="alert alert-warning" style="color: black">
+			<b>
+				Please provide your general information Correctly through
+
+				<a style="text-decoration: underline" href="/Student/Application/Host?q=DA378AHT2kccklCDtkunW1fEAYt8iUZ4">
+					General Information Change Application
+				</a>
+				.
+			</b>
+		</div>
+
+					<div class="panel panel-default">
+				<div class="panel-body">
+					
+
+
+
+
+    <div class="text-center">
+            <a href="/Student/Registration/Start" class="btn btn-danger">Go to Registration</a>
+                                            <a href="/Student/StudentIdentity/LoadView?Length=7" class="btn btn-info">Submit Identity Information</a>
+                    <a href="/Student/Home/CovidVaccineInformation" class="btn btn-info">Covid-19 Vaccine Information</a>
+            </div>
+
+
+				</div>
+			</div>
+
+
+		<div class="panel panel-default">
+			<div class="panel-heading">
+				<h5 class="panel-title">Class Schedule</h5>
+			</div>
+			<div class="panel-body">
+				<style type="text/css">
+    .scheduleTable {
+    }
+
+        .scheduleTable .col-md-6 {
+            padding: 2px;
+            /*border-top: 1px solid #f5f1f1;*/
+            font-size: 12px;
+        }
+
+        .scheduleTable .row:first-child {
+            border-top: none;
+        }
+
+        .scheduleTable .row {
+            border-top: 1px solid #f5f1f1;
+        }
+</style>
+
+<div class="scheduleTable container-fluid">
+
+        <div class="row">
+            <div class="col-md-2 col-xs-12">
+<label for="Today">Today</label>            </div>
+            <div class="col-md-10 col-xs-12">
+                    <div class="col-md-12">No Class On This Day</div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-2 col-xs-12">
+<label for="Tomorrow">Tomorrow</label>            </div>
+            <div class="col-md-10 col-xs-12">
+                    <div class="col-md-12">No Class On This Day</div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-2 col-xs-12">
+<label for="">29-Nov-2026</label>            </div>
+            <div class="col-md-10 col-xs-12">
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=l0EHTYgmfrIVUGSFAn07Qw%3D%3D">OBJECT ORIENTED ANALYSIS AND DESIGN [K]</a>
+                            <div>
+                                Time: <label for="Sun_9:40_-_Sun_11:10">Sun 9:40 - Sun 11:10</label> Room: <label for="">3111</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=xJ%2BupBndE9NMkCLIRLVnYA%3D%3D">BUSINESS COMMUNICATION [FST/FE] [I]</a>
+                            <div>
+                                Time: <label for="Sun_11:20_-_Sun_12:50_PM">Sun 11:20 - Sun 12:50 PM</label> Room: <label for="DS0803">DS0803</label>
+                            </div>
+                        </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-2 col-xs-12">
+<label for="">30-Nov-2026</label>            </div>
+            <div class="col-md-10 col-xs-12">
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=kk1DxvO2FX36ureZ0rfAfg%3D%3D">OBJECT ORIENTED PROGRAMMING 2  [J]</a>
+                            <div>
+                                Time: <label for="Mon_3:0_PM_-_Mon_5:20_PM">Mon 3:0 PM - Mon 5:20 PM</label> Room: <label for="DS0204">DS0204</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=qeCWMe8wCg6jfGduPMDNqA%3D%3D">INTEGRAL CALCULUS &amp; ORD. DIFF EQUATION [H]</a>
+                            <div>
+                                Time: <label for="Mon_11:20_-_Mon_12:50_PM">Mon 11:20 - Mon 12:50 PM</label> Room: <label for="DS0603">DS0603</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=R1HZmYHGoW0SUnv%2B%2BCZqmw%3D%3D">ELECTRONIC DEVICES [D]</a>
+                            <div>
+                                Time: <label for="Mon_9:40_-_Mon_11:10">Mon 9:40 - Mon 11:10</label> Room: <label for="DN0510">DN0510</label>
+                            </div>
+                        </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-2 col-xs-12">
+<label for="">01-Dec-2026</label>            </div>
+            <div class="col-md-10 col-xs-12">
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=l0EHTYgmfrIVUGSFAn07Qw%3D%3D">OBJECT ORIENTED ANALYSIS AND DESIGN [K]</a>
+                            <div>
+                                Time: <label for="Tue_9:40_-_Tue_11:10">Tue 9:40 - Tue 11:10</label> Room: <label for="">3111</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=41VGqdUWcZ5iUa6MonF0NA%3D%3D">ELECTRONIC DEVICES LAB [L]</a>
+                            <div>
+                                Time: <label for="Tue_3:0_PM_-_Tue_5:20_PM">Tue 3:0 PM - Tue 5:20 PM</label> Room: <label for="DS0303">DS0303</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=xJ%2BupBndE9NMkCLIRLVnYA%3D%3D">BUSINESS COMMUNICATION [FST/FE] [I]</a>
+                            <div>
+                                Time: <label for="Tue_11:20_-_Tue_12:50_PM">Tue 11:20 - Tue 12:50 PM</label> Room: <label for="DS0803">DS0803</label>
+                            </div>
+                        </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-2 col-xs-12">
+<label for="">02-Dec-2026</label>            </div>
+            <div class="col-md-10 col-xs-12">
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=kk1DxvO2FX36ureZ0rfAfg%3D%3D">OBJECT ORIENTED PROGRAMMING 2  [J]</a>
+                            <div>
+                                Time: <label for="Wed_3:0_PM_-_Wed_5:0_PM">Wed 3:0 PM - Wed 5:0 PM</label> Room: <label for="">9205</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=qeCWMe8wCg6jfGduPMDNqA%3D%3D">INTEGRAL CALCULUS &amp; ORD. DIFF EQUATION [H]</a>
+                            <div>
+                                Time: <label for="Wed_11:20_-_Wed_12:50_PM">Wed 11:20 - Wed 12:50 PM</label> Room: <label for="DS0603">DS0603</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="/Student/Section?q=R1HZmYHGoW0SUnv%2B%2BCZqmw%3D%3D">ELECTRONIC DEVICES [D]</a>
+                            <div>
+                                Time: <label for="Wed_9:40_-_Wed_11:10">Wed 9:40 - Wed 11:10</label> Room: <label for="DN0510">DN0510</label>
+                            </div>
+                        </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-2 col-xs-12">
+<label for="">03-Dec-2026</label>            </div>
+            <div class="col-md-10 col-xs-12">
+                    <div class="col-md-12">No Class On This Day</div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-2 col-xs-12">
+<label for="">04-Dec-2026</label>            </div>
+            <div class="col-md-10 col-xs-12">
+                    <div class="col-md-12">No Class On This Day</div>
+            </div>
+        </div>
+</div>
+
+			</div>
+		</div>
+
+
+		<div class="panel panel-default">
+			<div class="panel-heading">
+				<div class="row">
+					<div class="col-md-9 col-xs-12">
+						<h5 class="panel-title">Registration</h5>
+					</div>
+					<div class="col-md-3 col-xs-12 btn-group btn-group-dropdown">
+						<select class="btn btn-default form-control" id="SemesterDropDown" name="SemesterDropDown"><option value="/Student/Home/CourseList?q=iBpjLWVwA0XgGm0xplqUVg%3D%3D">2024-2025, Summer</option>
+<option value="/Student/Home/CourseList?q=iBpjLWVwA0UYwCdG4ZMMuQ%3D%3D">2025-2026, Fall</option>
+<option value="/Student/Home/CourseList?q=iBpjLWVwA0VN9Dy642aQhA%3D%3D">2025-2026, Spring</option>
+<option value="/Student/Home/CourseList?q=iBpjLWVwA0X%2BsC%2BIbQhSJg%3D%3D">2025-2026, Summer</option>
+<option selected="selected" value="/Student/Home/CourseList?q=iBpjLWVwA0UkGPS7QBrxsA%3D%3D">2026-2027, Fall</option>
+</select>
+					</div>
+				</div>
+			</div>
+
+			<div class="panel-body">
+				<div class="row">
+					<div class="col-md-12">
+						<div id="divCourseList">
+						</div>
+					</div>
+				</div>
+
+			</div>
+
+		</div>
+
+	</div>
+</div>
+
+<!-- Format Marks Modal -->
+<div id="modalBlockList" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true" data-backdrop="static">
+	<div class="modal-dialog">
+		<div class="modal-content">
+			<div class="modal-header">
+				<button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
+				<label>Student Block List</label>
+			</div>
+			<div class="modal-body">
+					<p class="alert alert-danger">No Blocks To Show.</p>
+
+				<table class="table table-bordered">
+					<tr>
+						<th>
+							Ref.
+						</th>
+						<th>
+							Message
+						</th>
+					</tr>
+				</table>
+			</div>
+			<div class="modal-footer">
+				<button class="btn  btn-info" data-dismiss="modal" aria-hidden="true">Close</button>
+			</div>
+		</div>
+	</div>
+</div>
+
+
+<style>
+	.dis-flex {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-content: center;
+	}
+
+	.disclaimer-container {
+		text-align: center;
+	}
+
+		.disclaimer-container h1 {
+			font-size: 24px;
+			color: #333;
+			margin-bottom: 15px;
+		}
+
+		.disclaimer-container p {
+			font-size: 14px;
+			color: #467647;
+			margin-bottom: 10px;
+		}
+
+	.agree-btn {
+		background-color: #53a653;
+		color: #fff;
+		border: none;
+		padding: 5px 15px;
+		/* font-size: 16px; */
+		border-radius: 4px;
+		cursor: pointer;
+		transition: background-color 0.3s ease;
+	}
+
+		.agree-btn:hover {
+			background-color: #5cb85c;
+		}
+</style>
+
+
+	</div>
+
+</div>
+
+        </div>
+        
+	
+	<script type="text/javascript">
+        $(document).ready(function () {
+            var popUp = 'False';
+            if (popUp === 'True') {
+                $('#modalBlockList').modal('show');
+            }
+
+            //window.parent.callErrorModal('Error', 'dsad');
+            $("#ProbationSemesterList option:last").attr("selected", "selected");
+            $('#divProbation').html('Loading...');
+            $('#divCourseList').html('Loading...');
+            $('#divCourseList').load($('#SemesterDropDown').val());
+            $('#divProbation').load($('#ProbationSemesterList').val());
+
+            $('#SemesterDropDown').change(function () {
+                $('#divCourseList').html('Loading...');
+                $('#divCourseList').load($('#SemesterDropDown').val());
+            });
+
+            $('#ProbationSemesterList').change(function () {
+                $('#divProbation').html('Loading...');
+                $('#divProbation').load($('#ProbationSemesterList').val());
+            });
+
+        });
+	</script>
+
+	<script type="text/javascript">
+		$(document).ready(function () {
+			$('.table-details').footable({
+				"sorting": {
+					"enabled": true
+				}
+			});
+
+			$('.dataTable-Details').DataTable({
+				pageLength: 25,
+				lengthMenu: [10, 25, 50, 100],
+				ordering: false
+			});
+
+			var lastScrollTop = 0;
+
+			$(window).scroll(function (event) {
+				var st = $(this).scrollTop();
+				if (st > lastScrollTop) {
+					if (st > 15) {
+						$(".drawer-menu-link>i").css({ opacity: .33 });
+					}
+				} else {
+					if (st < 15) {
+						$(".drawer-menu-link>i").css({ opacity: 1 });
+					}
+				}
+				lastScrollTop = st;
+				//console.log(st);
+			});
+
+
+
+		});
+	</script>
+
+    </div>
+
+    <script>
+        $(document).ready(function () {
+
+            let devtoolsOpen = false;
+
+            const checkDevTools = function () {
+                const start = performance.now();
+                debugger; // This will slow down if DevTools is open
+                const timeTaken = performance.now() - start;
+
+                devtoolsOpen = timeTaken > 100; // Adjust the threshold as needed
+                if (devtoolsOpen) {
+                    window.location.href = '/Student'; // Redirect to another page
+                }
+            };
+
+            setInterval(checkDevTools, 1000);
+        });
+    </script>
+</body>
+</html>

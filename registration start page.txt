@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width" />
+    <title>Start</title>
+    <link href="/Content/student?v=DCEb17-B-KJIDaoLWyhRV4hdSLRLD46lpUDMwFNksgY1" rel="stylesheet"/>
+
+    
+    
+    <!-- HTML5 Shim and Respond.js IE8 support of HTML5 elements and media queries -->
+    <!--[if lt IE 9]>
+      <script src="https://oss.maxcdn.com/libs/html5shiv/3.7.0/html5shiv.js"></script>
+      <script src="https://oss.maxcdn.com/libs/respond.js/1.3.0/respond.min.js"></script>
+    <![endif]-->
+</head>
+<body ng-app="aiub">
+    <script src="/bundles/student?v=bThr1FlI9_bhBtvMqXlEZiM30-E25co57QlcQ3VIdMk1"></script>
+
+    
+    <div id="dvLoading">
+    </div>
+    <div id="backOpacity"></div>
+    <div class="container">
+        <br />
+        
+
+<div class="row" ng-app="aiub" ng-controller="NotificationController" ng-init="init('/')" ng-click="DocumentClick()">
+    <div class="hidden-lg hidden-md" style="padding: 15px;">
+    </div>
+    <nav class="navbar navbar-default" role="navigation">
+        <div class="topbar-container">
+            <!-- Brand and toggle get grouped for better mobile display -->
+            <div class="navbar-header">
+                <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#bs-example-navbar-collapse-00000000-0000-0000-0000-000000000000">
+                    <span class="sr-only">Toggle navigation</span>
+                    <span class="icon-bar"></span>
+                    <span class="icon-bar"></span>
+                    <span class="icon-bar"></span>
+                </button>
+
+                <a id="navigation-toggler" class="navbar-brand logo" href="/Student">
+                </a>
+
+            </div>
+            <ul class="nav navbar-nav hidden-md hidden-sm hidden-xs">
+                <li><a href="/Student/Course?q=iBpjLWVwA0VqUfd1zzMKvKuQZ4HHzfR0RBG0enAqZLY%3D"><i class="glyphicon glyphicon-list" aria-hidden="true"></i>&nbsp;Courses &amp; Results</a></li>
+                <li><a href="/Student/Registration?q=iBpjLWVwA0Vwz63h67B%2BnA%3D%3D"><i class="glyphicon glyphicon-flash" aria-hidden="true"></i>&nbsp;Registration</a></li>
+                <li><a href="/Student/GradeReport/ByCurriculum?q=mxPlMMGCoVQ%3D"><i class="glyphicon glyphicon-certificate" aria-hidden="true"></i>&nbsp;Grade Report</a></li>
+            </ul>
+            <!-- Collect the nav links, forms, and other content for toggling -->
+            <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-00000000-0000-0000-0000-000000000000">
+                <ul class="nav navbar-nav navbar-right">
+                    <li>
+                        <div id="noti_Counter"></div> <!--SHOW NOTIFICATIONS COUNT.-->
+                        <!--A CIRCLE LIKE BUTTON TO DISPLAY NOTIFICATION DROPDOWN.-->
+                        <a href="#" id="noti_Button">
+                            <div ng-click="SeeNotifications()">&nbsp;&nbsp;<span class="fa fa-bell"></span><span class="hidden-lg hidden-md hidden-sm">&nbsp;Notifications</span></div>
+                        </a>
+
+                        
+                        <!--THE NOTIFICAIONS DROPDOWN BOX.-->
+                        <div id="notifications">
+                            <div style="width: 100%">
+                                <h3>
+                                    Notifications
+                                    <a href="#" class="pull-right" ng-click="DocumentClick()">Close</a>
+                                </h3>
+                            </div>
+                            <div class="col-md-12" style="height: 300px; overflow-y: scroll">
+                                <div ng-show="Notifications.length==0" class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998; text-align: center">
+                                    <b>Nothing to Show....</b>
+                                </div>
+                                <div ng-repeat="notification in Notifications">
+                                    <a href="#" ng-click="GoToUrl(notification)">
+                                        <div class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998;">
+                                            <div class="col-md-1 col-sm-12 col-xs-12 hidden-sm hidden-xs"><small>{{$index+1}}</small></div>
+                                            <div class="col-md-11 col-sm-12 col-xs-12"><small><b>{{notification.Message}}</b></small><br /><small>{{notification.Duration}}</small></div>
+                                            
+                                        </div>
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="seeAll"><a href="#" ng-click="GoToNotification1('/Student/Notification')">See All</a></div>
+                        </div>
+                    </li>
+                    <li class="dropdown">
+                        <a href="#" class="dropdown-toggle" data-toggle="dropdown">
+                            <span class="fa fa-cog"></span><span class="hidden-lg hidden-md hidden-sm">&nbsp;Settings</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <div class="arrow top"></div>
+                            <li><a href="/Student/Credential/ChangePassword">Change Password</a></li>
+                            
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="/Login/Logout">
+                            <span class="fa fa-sign-out"></span><span class="hidden-lg hidden-md hidden-sm">Log Out</span>
+                        </a>
+                    </li>
+                </ul>
+                <ul class="nav navbar-nav navbar-right">
+                    <li>
+                        <p class="navbar-text navbar-right" style="padding-right: 10px;">Welcome <a href="/Student/Home/Profile" class="navbar-link"><small>MOSTAKIM, MD.</small></a></p>
+                    </li>
+                </ul>
+
+
+
+
+                
+
+
+
+
+
+
+
+            </div>
+            <!-- /.navbar-collapse -->
+        </div>
+
+    </nav>
+
+</div>
+
+<style>
+    /* A CIRCLE LIKE BUTTON IN THE TOP MENU. */
+    #noti_Button {
+        margin: 0px 0px 0px -8px;
+    }
+
+    /* THE POPULAR RED NOTIFICATIONS COUNTER. */
+    #noti_Counter {
+        display: block;
+        position: absolute;
+        background: #E1141E;
+        color: #FFF;
+        font-size: 12px;
+        font-weight: normal;
+        padding: 1px 3px;
+        margin: -8px 0 0 25px;
+        border-radius: 2px;
+        -moz-border-radius: 2px;
+        -webkit-border-radius: 2px;
+        z-index: 1;
+    }
+
+
+    /* THE NOTIFICAIONS WINDOW. THIS REMAINS HIDDEN WHEN THE PAGE LOADS. */
+    #notifications {
+        display: none;
+        width: 430px;
+        position: absolute;
+        top: 35px;
+        right: 0;
+        background: #FFF;
+        border: solid 1px rgba(100, 100, 100, .20);
+        -webkit-box-shadow: 0 3px 8px rgba(0, 0, 0, .20);
+        z-index: 9000;
+    }
+
+
+
+    @media (max-width: 770px) {
+
+        #noti_Counter {
+            display: block;
+            position: absolute;
+            background: #E1141E;
+            color: #FFF;
+            font-size: 12px;
+            font-weight: normal;
+            padding: 1px 3px;
+            margin: -25px 0 0 25px;
+            border-radius: 2px;
+            -moz-border-radius: 2px;
+            -webkit-border-radius: 2px;
+            z-index: 1;
+        }
+
+        #notifications {
+            display: block;
+            width: 300px;
+            position: sticky;
+            top: 35px;
+            right: 10px;
+            background: #FFF;
+            border: solid 1px rgba(100, 100, 100, .20);
+            -webkit-box-shadow: 0 3px 8px rgba(0, 0, 0, .20);
+            z-index: 9000;
+        }
+    }
+
+    /* AN ARROW LIKE STRUCTURE JUST OVER THE NOTIFICATIONS WINDOW */
+    /*#notifications:before {
+            content: '';
+            display: block;
+            width: 0;
+            height: 0;
+            color: transparent;
+            border: 10px solid #CCC;
+            border-color: transparent transparent #FFF;
+            margin-top: -20px;
+            margin-left: 10px;
+        }*/
+
+    h3 {
+        display: block;
+        color: #333;
+        background: #FFF;
+        font-weight: bold;
+        font-size: 13px;
+        padding: 8px;
+        margin: 0;
+        border-bottom: solid 1px rgba(100, 100, 100, .30);
+    }
+
+    .seeAll {
+        background: #F6F7F8;
+        padding: 8px;
+        font-size: 12px;
+        font-weight: bold;
+        border-top: solid 1px rgba(100, 100, 100, .30);
+        text-align: center;
+    }
+
+        .seeAll a {
+            color: #3b5998;
+        }
+
+            .seeAll a:hover {
+                background: #F6F7F8;
+                color: #3b5998;
+                text-decoration: underline;
+            }
+</style>
+
+
+
+<script>
+    $(document).ready(function () {
+
+        $('#noti_Button').click(function () {
+            return false;
+        });
+
+        $('#notifications').click(function () {
+            return false;       // DO NOTHING WHEN CONTAINER IS CLICKED.
+        });
+    });
+</script>
+
+        <div class="portal-body">
+            
+<div ng-app="aiub" ng-controller="ProbationApplicationController" ng-init="init('/')">
+		<div class="alert alert-danger text-center">You are not allowed to do registration Today.<br /></div>
+	<br />
+
+	<div class="row">
+		<div class="col-lg-2"></div>
+		<div class="col-lg-8">
+			<table class="table table-bordered">
+				<tr>
+					<td rowspan="4">
+						<img src="/Content/Images/no-images.jpg" alt="Student Image">
+					</td>
+					<td>Student ID</td>
+					<td>25-62955-2</td>
+				</tr>
+				<tr>
+					<td>Name</td>
+					<td>MD. MOSTAKIM</td>
+				</tr>
+				<tr>
+					<td>Cgpa</td>
+					<td>3.38</td>
+				</tr>
+				<tr>
+					<td>Credit Completed</td>
+					<td>45</td>
+				</tr>
+			</table>
+		</div>
+		<div class="col-lg-2"></div>
+	</div>
+	<div id="modalRules" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true" data-backdrop="static">
+		<div class="modal-dialog">
+			<div class="modal-content">
+				<div class="modal-header">
+					<button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
+					<label>Precaution of Pre-Registration/Registration</label>
+				</div>
+				<div class="modal-body text-center" style="padding-left: 40px; max-height: 400px; width: 100%; overflow-x: auto; overflow-y: auto;">
+					<b class="text-danger">
+						Please do your registration by maintaining your course curriculum. So before starting your Pre-Registration/Registration,
+						please download the curriculum from here.
+					</b>
+				</div>
+				<div class="modal-footer text-center">
+					<a href="/Content/OfficialForms/Student/Curriculum_Archi.pdf" class="btn btn-primary" role="button">Download</a>
+					<button class="btn  btn-info" onclick="Confirmation2()">Next</button>
+				</div>
+			</div>
+		</div>
+
+	</div>
+
+	<br />
+	<div class="text-center">
+		<a href="/Student" class="btn btn-danger btn-lg">Cancel</a>
+	</div>
+</div>
+
+
+
+
+
+
+        </div>
+        
+	<script>
+
+        function Confirmation(pid) {
+            if (pid != 4184) {
+                window.location.href = '/Student/Registration/Select2';
+                return;
+            }
+
+            $('#modalRules').modal('show');
+        }
+
+        function Confirmation2() {
+            window.location.href = '/Student/Registration/Select2';
+        }
+
+        app.controller('ProbationApplicationController', [
+    '$scope', '$http', '$filter', '$timeout', 'httpData', '$compile', 'uiCalendarConfig', '$window', '$upload', function ($scope, $http, $filter, $timeout, httpData, $compile, uiCalendarConfig, $window, $upload) {
+
+        $scope.ProcessingCount = 0;
+
+        $scope.init = function (rootUrl) {
+
+            $scope.RootUrl = rootUrl;
+        };
+
+
+
+        $scope.ApplyForRegistrationConfirmation = function () {
+
+            if (!confirm('Are you sure?'))
+                return;
+
+            $scope.ProcessingCount++;
+            $http.get($scope.RootUrl + "Student/Registration/ApplyForRegistrationConfirmation")
+                .success(function (result) {
+                    window.parent.redirectModel(result);
+                    $scope.ProcessingCount--;
+
+                    if (result.HasError) {
+                        window.parent.callErrorModal('Error', result.Errors[0]);
+                        return;
+                    }
+
+                    window.location.href = window.location.href;
+
+                })
+                .error(function () {
+                    $scope.ProcessingCount--;
+                    window.parent.callErrorModal('Error', 'OOPS! Something Went Wrong');
+                });
+        };
+
+        $scope.$watch("ProcessingCount",
+            function handleProcessingCountChange(newValue, oldValue) {
+                if (newValue > 0)
+                    window.parent.ProgresBar('show');
+                else
+                    window.parent.ProgresBar('hide');
+            }
+        );
+
+    }]);
+
+	</script>
+
+    </div>
+
+    <script>
+        $(document).ready(function () {
+
+            let devtoolsOpen = false;
+
+            const checkDevTools = function () {
+                const start = performance.now();
+                debugger; // This will slow down if DevTools is open
+                const timeTaken = performance.now() - start;
+
+                devtoolsOpen = timeTaken > 100; // Adjust the threshold as needed
+                if (devtoolsOpen) {
+                    window.location.href = '/Student'; // Redirect to another page
+                }
+            };
+
+            setInterval(checkDevTools, 1000);
+        });
+    </script>
+</body>
+</html>

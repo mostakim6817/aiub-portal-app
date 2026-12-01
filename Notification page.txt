@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width" />
+    <title>Index</title>
+    <link href="/Content/student?v=DCEb17-B-KJIDaoLWyhRV4hdSLRLD46lpUDMwFNksgY1" rel="stylesheet"/>
+
+    
+    
+	
+	<style>
+		.drawer-controls {
+			padding-top: 10px;
+		}
+	</style>
+
+    <!-- HTML5 Shim and Respond.js IE8 support of HTML5 elements and media queries -->
+    <!--[if lt IE 9]>
+      <script src="https://oss.maxcdn.com/libs/html5shiv/3.7.0/html5shiv.js"></script>
+      <script src="https://oss.maxcdn.com/libs/respond.js/1.3.0/respond.min.js"></script>
+    <![endif]-->
+</head>
+<body ng-app="aiub">
+    <script src="/bundles/student?v=bThr1FlI9_bhBtvMqXlEZiM30-E25co57QlcQ3VIdMk1"></script>
+
+    
+    <div id="dvLoading">
+    </div>
+    <div id="backOpacity"></div>
+    <div class="container">
+        <br />
+        
+
+<div class="row" ng-app="aiub" ng-controller="NotificationController" ng-init="init('/')" ng-click="DocumentClick()">
+    <div class="hidden-lg hidden-md" style="padding: 15px;">
+    </div>
+    <nav class="navbar navbar-default" role="navigation">
+        <div class="topbar-container">
+            <!-- Brand and toggle get grouped for better mobile display -->
+            <div class="navbar-header">
+                <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#bs-example-navbar-collapse-00000000-0000-0000-0000-000000000000">
+                    <span class="sr-only">Toggle navigation</span>
+                    <span class="icon-bar"></span>
+                    <span class="icon-bar"></span>
+                    <span class="icon-bar"></span>
+                </button>
+
+                <a id="navigation-toggler" class="navbar-brand logo" href="/Student">
+                </a>
+
+            </div>
+            <ul class="nav navbar-nav hidden-md hidden-sm hidden-xs">
+                <li><a href="/Student/Course?q=iBpjLWVwA0VqUfd1zzMKvKuQZ4HHzfR0RBG0enAqZLY%3D"><i class="glyphicon glyphicon-list" aria-hidden="true"></i>&nbsp;Courses &amp; Results</a></li>
+                <li><a href="/Student/Registration?q=iBpjLWVwA0Vwz63h67B%2BnA%3D%3D"><i class="glyphicon glyphicon-flash" aria-hidden="true"></i>&nbsp;Registration</a></li>
+                <li><a href="/Student/GradeReport/ByCurriculum?q=mxPlMMGCoVQ%3D"><i class="glyphicon glyphicon-certificate" aria-hidden="true"></i>&nbsp;Grade Report</a></li>
+            </ul>
+            <!-- Collect the nav links, forms, and other content for toggling -->
+            <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-00000000-0000-0000-0000-000000000000">
+                <ul class="nav navbar-nav navbar-right">
+                    <li>
+                        <div id="noti_Counter"></div> <!--SHOW NOTIFICATIONS COUNT.-->
+                        <!--A CIRCLE LIKE BUTTON TO DISPLAY NOTIFICATION DROPDOWN.-->
+                        <a href="#" id="noti_Button">
+                            <div ng-click="SeeNotifications()">&nbsp;&nbsp;<span class="fa fa-bell"></span><span class="hidden-lg hidden-md hidden-sm">&nbsp;Notifications</span></div>
+                        </a>
+
+                        
+                        <!--THE NOTIFICAIONS DROPDOWN BOX.-->
+                        <div id="notifications">
+                            <div style="width: 100%">
+                                <h3>
+                                    Notifications
+                                    <a href="#" class="pull-right" ng-click="DocumentClick()">Close</a>
+                                </h3>
+                            </div>
+                            <div class="col-md-12" style="height: 300px; overflow-y: scroll">
+                                <div ng-show="Notifications.length==0" class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998; text-align: center">
+                                    <b>Nothing to Show....</b>
+                                </div>
+                                <div ng-repeat="notification in Notifications">
+                                    <a href="#" ng-click="GoToUrl(notification)">
+                                        <div class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998;">
+                                            <div class="col-md-1 col-sm-12 col-xs-12 hidden-sm hidden-xs"><small>{{$index+1}}</small></div>
+                                            <div class="col-md-11 col-sm-12 col-xs-12"><small><b>{{notification.Message}}</b></small><br /><small>{{notification.Duration}}</small></div>
+                                            
+                                        </div>
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="seeAll"><a href="#" ng-click="GoToNotification1('/Student/Notification')">See All</a></div>
+                        </div>
+                    </li>
+                    <li class="dropdown">
+                        <a href="#" class="dropdown-toggle" data-toggle="dropdown">
+                            <span class="fa fa-cog"></span><span class="hidden-lg hidden-md hidden-sm">&nbsp;Settings</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <div class="arrow top"></div>
+                            <li><a href="/Student/Credential/ChangePassword">Change Password</a></li>
+                            
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="/Login/Logout">
+                            <span class="fa fa-sign-out"></span><span class="hidden-lg hidden-md hidden-sm">Log Out</span>
+                        </a>
+                    </li>
+                </ul>
+                <ul class="nav navbar-nav navbar-right">
+                    <li>
+                        <p class="navbar-text navbar-right" style="padding-right: 10px;">Welcome <a href="/Student/Home/Profile" class="navbar-link"><small>MOSTAKIM, MD.</small></a></p>
+                    </li>
+                </ul>
+
+
+
+
+                
+
+
+
+
+
+
+
+            </div>
+            <!-- /.navbar-collapse -->
+        </div>
+
+    </nav>
+
+</div>
+
+<style>
+    /* A CIRCLE LIKE BUTTON IN THE TOP MENU. */
+    #noti_Button {
+        margin: 0px 0px 0px -8px;
+    }
+
+    /* THE POPULAR RED NOTIFICATIONS COUNTER. */
+    #noti_Counter {
+        display: block;
+        position: absolute;
+        background: #E1141E;
+        color: #FFF;
+        font-size: 12px;
+        font-weight: normal;
+        padding: 1px 3px;
+        margin: -8px 0 0 25px;
+        border-radius: 2px;
+        -moz-border-radius: 2px;
+        -webkit-border-radius: 2px;
+        z-index: 1;
+    }
+
+
+    /* THE NOTIFICAIONS WINDOW. THIS REMAINS HIDDEN WHEN THE PAGE LOADS. */
+    #notifications {
+        display: none;
+        width: 430px;
+        position: absolute;
+        top: 35px;
+        right: 0;
+        background: #FFF;
+        border: solid 1px rgba(100, 100, 100, .20);
+        -webkit-box-shadow: 0 3px 8px rgba(0, 0, 0, .20);
+        z-index: 9000;
+    }
+
+
+
+    @media (max-width: 770px) {
+
+        #noti_Counter {
+            display: block;
+            position: absolute;
+            background: #E1141E;
+            color: #FFF;
+            font-size: 12px;
+            font-weight: normal;
+            padding: 1px 3px;
+            margin: -25px 0 0 25px;
+            border-radius: 2px;
+            -moz-border-radius: 2px;
+            -webkit-border-radius: 2px;
+            z-index: 1;
+        }
+
+        #notifications {
+            display: block;
+            width: 300px;
+            position: sticky;
+            top: 35px;
+            right: 10px;
+            background: #FFF;
+            border: solid 1px rgba(100, 100, 100, .20);
+            -webkit-box-shadow: 0 3px 8px rgba(0, 0, 0, .20);
+            z-index: 9000;
+        }
+    }
+
+    /* AN ARROW LIKE STRUCTURE JUST OVER THE NOTIFICATIONS WINDOW */
+    /*#notifications:before {
+            content: '';
+            display: block;
+            width: 0;
+            height: 0;
+            color: transparent;
+            border: 10px solid #CCC;
+            border-color: transparent transparent #FFF;
+            margin-top: -20px;
+            margin-left: 10px;
+        }*/
+
+    h3 {
+        display: block;
+        color: #333;
+        background: #FFF;
+        font-weight: bold;
+        font-size: 13px;
+        padding: 8px;
+        margin: 0;
+        border-bottom: solid 1px rgba(100, 100, 100, .30);
+    }
+
+    .seeAll {
+        background: #F6F7F8;
+        padding: 8px;
+        font-size: 12px;
+        font-weight: bold;
+        border-top: solid 1px rgba(100, 100, 100, .30);
+        text-align: center;
+    }
+
+        .seeAll a {
+            color: #3b5998;
+        }
+
+            .seeAll a:hover {
+                background: #F6F7F8;
+                color: #3b5998;
+                text-decoration: underline;
+            }
+</style>
+
+
+
+<script>
+    $(document).ready(function () {
+
+        $('#noti_Button').click(function () {
+            return false;
+        });
+
+        $('#notifications').click(function () {
+            return false;       // DO NOTHING WHEN CONTAINER IS CLICKED.
+        });
+    });
+</script>
+
+        <div class="portal-body">
+            
+
+<div id="drawerExample" class="drawer dw-xs-8 dw-sm-6 dw-md-4 fold hidden-lg hidden-md" aria-labelledby="drawerExample">
+	<div class="drawer-controls">
+		<a href="#drawerExample" data-toggle="drawer" aria-foldedopen="false" aria-controls="drawerExample" class="drawer-menu-link">
+			<i class="fa fa-2x fa-bars" aria-hidden="true"></i>
+		</a>
+	</div>
+
+	<div class="drawer-contents">
+		
+		<div class="drawer-body">
+
+
+<div class="panel-group" id="accordion2739c429-48f3-4186-a83b-4c4bb01ca617" role="tablist" aria-multiselectable="true">
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading4dc73b78-8903-4474-9a80-a0e9e67dfdbb">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion2739c429-48f3-4186-a83b-4c4bb01ca617" href="#collapse4dc73b78-8903-4474-9a80-a0e9e67dfdbb" aria-expanded="false" aria-controls="collapse4dc73b78-8903-4474-9a80-a0e9e67dfdbb" class="collapsed">
+                    <i class="fa fa-bar-chart-o"></i>&nbsp;Academics
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapse4dc73b78-8903-4474-9a80-a0e9e67dfdbb" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading4dc73b78-8903-4474-9a80-a0e9e67dfdbb" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a href="/Student/Course?q=iBpjLWVwA0VqUfd1zzMKvKuQZ4HHzfR0RBG0enAqZLY%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-list"></span>&nbsp;Courses &amp; Results
+                </a>
+                <a href="/Student/Registration?q=iBpjLWVwA0Vwz63h67B%2BnA%3D%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-flash"></span>&nbsp;Registration
+                </a>
+                <a href="/Student/Adrop/DropApplication?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-flash"></span>&nbsp;Drop Application
+                </a>
+                <a href="/Student/Section/Offered?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-list-alt"></span>&nbsp;Offered Courses
+                </a>
+                <a href="/Student/Curriculum?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-tasks"></span>&nbsp;My Curriculum
+                </a>
+                <a href="/Student/Accounts?q=6Pzj5wBh8sg%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-usd"></span>&nbsp;Financials
+                </a>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading814074a4-7d5b-4296-b6ff-eda13635851f">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion814074a4-7d5b-4296-b6ff-eda13635851f" href="#collapse814074a4-7d5b-4296-b6ff-eda13635851f" aria-expanded="false" aria-controls="collapse814074a4-7d5b-4296-b6ff-eda13635851f" class="collapsed">
+                    <i class="glyphicon glyphicon-certificate"></i>&nbsp;Grade Reports
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapse814074a4-7d5b-4296-b6ff-eda13635851f" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading814074a4-7d5b-4296-b6ff-eda13635851f" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a href="/Student/GradeReport/ByCurriculum?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-certificate"></span>&nbsp; By Curriculum</a>
+                <a href="/Student/GradeReport/BySemester?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-certificate"></span>&nbsp;By Semester</a>
+            </div>
+        </div>
+    </div>
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="headinge24ac46a-8d22-4837-a213-e87bda8f8309">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion2739c429-48f3-4186-a83b-4c4bb01ca617" href="#collapsee24ac46a-8d22-4837-a213-e87bda8f8309" aria-expanded="false" aria-controls="collapsee24ac46a-8d22-4837-a213-e87bda8f8309" class="collapsed">
+                    <i class="fa fa-edit"></i> Library
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapsee24ac46a-8d22-4837-a213-e87bda8f8309" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headinge24ac46a-8d22-4837-a213-e87bda8f8309" aria-expanded="false">
+			<div>
+				<a href="/Student/Library/SearchBooks?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-search"></span>&nbsp;Search Book</a>
+				<a href="/Student/Library/CurrentBorrows?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Current Borrows</a>
+				<a href="/Student/Library/BorrowHistory?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star-empty"></span>&nbsp;Borrow History</a>
+				<a href="/Student/Library/Financials?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-usd"></span>&nbsp;Financial</a>
+				
+				
+				
+				<a href="/Student/Library/UGC?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;UGC  Digital Library (UDL) E-Resources</a>
+				<a href="/Student/Library/SAGE?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;SAGE</a>
+				<a href="/Student/Library/Electronicjournals?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;INASP (Electronic Journals)</a>
+				<a href="/Student/Library/Research4Life?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Research4Life</a>
+				<a href="/Student/Library/BDLEX?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Online Legal Research Database Bangladesh - BDLEX</a>
+				<a href="/Student/Library/IOP?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;IOP Science Journals</a>
+				<a href="/Student/Library/EBooks?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-search"></span>&nbsp;EBooks</a>
+			</div>
+        </div>
+    </div>
+
+
+    
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading60b79b0b-bd0d-4c55-8642-376492c38c87">
+            <h4 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion2739c429-48f3-4186-a83b-4c4bb01ca617" href="#collapse60b79b0b-bd0d-4c55-8642-376492c38c87" aria-expanded="false" aria-controls="collapse60b79b0b-bd0d-4c55-8642-376492c38c87" class="collapsed">
+                    <i class="fa fa-picture-o"></i> Others
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h4>
+        </div>
+
+        <div id="collapse60b79b0b-bd0d-4c55-8642-376492c38c87" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading60b79b0b-bd0d-4c55-8642-376492c38c87" aria-expanded="false">
+            <div>
+                <a href="/Student/Application?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Applications</a>
+                <a href="/Student/SRGApplication?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Research Grant Application</a>
+                <a href="/Student/ParkingApplication" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Parking Applications</a>
+                
+                    <a href="/Student/SwimmingApplication" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Swimming Applications</a>
+                
+
+                                <a href="/Student/Home/OfficialForms?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-download"></span>&nbsp;Download Forms</a>
+                
+            </div>
+        </div>
+    </div>
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading59524297-d843-4625-b28a-081eb53efd4b">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion2739c429-48f3-4186-a83b-4c4bb01ca617" href="#collapse59524297-d843-4625-b28a-081eb53efd4b" aria-expanded="false" aria-controls="collapse59524297-d843-4625-b28a-081eb53efd4b" class="collapsed">
+                    <i class="fa fa-table"></i> Messages
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapse59524297-d843-4625-b28a-081eb53efd4b" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading59524297-d843-4625-b28a-081eb53efd4b" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a target="_blank" href="/Message/Email" class="list-group-item"><span class="glyphicon glyphicon-envelope"></span>&nbsp;Mail Box</a>
+            </div>
+        </div>
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+
+</div>
+
+		</div>
+
+	</div>
+
+</div>
+<div class="row">
+
+	<div id="navigation-bar" class="col-md-3 hidden-xs hidden-sm">
+
+
+<div class="panel-group" id="accordiond6977259-dcc9-4f78-938e-605444658cd9" role="tablist" aria-multiselectable="true">
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading5c11a5d5-081f-4596-89b5-774dfaf82399">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordiond6977259-dcc9-4f78-938e-605444658cd9" href="#collapse5c11a5d5-081f-4596-89b5-774dfaf82399" aria-expanded="false" aria-controls="collapse5c11a5d5-081f-4596-89b5-774dfaf82399" class="collapsed">
+                    <i class="fa fa-bar-chart-o"></i>&nbsp;Academics
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapse5c11a5d5-081f-4596-89b5-774dfaf82399" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading5c11a5d5-081f-4596-89b5-774dfaf82399" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a href="/Student/Course?q=iBpjLWVwA0VqUfd1zzMKvKuQZ4HHzfR0RBG0enAqZLY%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-list"></span>&nbsp;Courses &amp; Results
+                </a>
+                <a href="/Student/Registration?q=iBpjLWVwA0Vwz63h67B%2BnA%3D%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-flash"></span>&nbsp;Registration
+                </a>
+                <a href="/Student/Adrop/DropApplication?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-flash"></span>&nbsp;Drop Application
+                </a>
+                <a href="/Student/Section/Offered?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-list-alt"></span>&nbsp;Offered Courses
+                </a>
+                <a href="/Student/Curriculum?q=mxPlMMGCoVQ%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-tasks"></span>&nbsp;My Curriculum
+                </a>
+                <a href="/Student/Accounts?q=6Pzj5wBh8sg%3D" class="list-group-item">
+                    <span class="glyphicon glyphicon-usd"></span>&nbsp;Financials
+                </a>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading9ff09ff0-5e69-4101-9d8d-ac64ae58c308">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordion9ff09ff0-5e69-4101-9d8d-ac64ae58c308" href="#collapse9ff09ff0-5e69-4101-9d8d-ac64ae58c308" aria-expanded="false" aria-controls="collapse9ff09ff0-5e69-4101-9d8d-ac64ae58c308" class="collapsed">
+                    <i class="glyphicon glyphicon-certificate"></i>&nbsp;Grade Reports
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapse9ff09ff0-5e69-4101-9d8d-ac64ae58c308" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading9ff09ff0-5e69-4101-9d8d-ac64ae58c308" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a href="/Student/GradeReport/ByCurriculum?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-certificate"></span>&nbsp; By Curriculum</a>
+                <a href="/Student/GradeReport/BySemester?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-certificate"></span>&nbsp;By Semester</a>
+            </div>
+        </div>
+    </div>
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="heading52010910-e65c-4ed6-b47a-5a62bafbada3">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordiond6977259-dcc9-4f78-938e-605444658cd9" href="#collapse52010910-e65c-4ed6-b47a-5a62bafbada3" aria-expanded="false" aria-controls="collapse52010910-e65c-4ed6-b47a-5a62bafbada3" class="collapsed">
+                    <i class="fa fa-edit"></i> Library
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapse52010910-e65c-4ed6-b47a-5a62bafbada3" class="panel-collapse collapse" role="tabpanel" aria-labelledby="heading52010910-e65c-4ed6-b47a-5a62bafbada3" aria-expanded="false">
+			<div>
+				<a href="/Student/Library/SearchBooks?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-search"></span>&nbsp;Search Book</a>
+				<a href="/Student/Library/CurrentBorrows?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Current Borrows</a>
+				<a href="/Student/Library/BorrowHistory?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star-empty"></span>&nbsp;Borrow History</a>
+				<a href="/Student/Library/Financials?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-usd"></span>&nbsp;Financial</a>
+				
+				
+				
+				<a href="/Student/Library/UGC?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;UGC  Digital Library (UDL) E-Resources</a>
+				<a href="/Student/Library/SAGE?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;SAGE</a>
+				<a href="/Student/Library/Electronicjournals?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;INASP (Electronic Journals)</a>
+				<a href="/Student/Library/Research4Life?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Research4Life</a>
+				<a href="/Student/Library/BDLEX?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;Online Legal Research Database Bangladesh - BDLEX</a>
+				<a href="/Student/Library/IOP?q=6Pzj5wBh8sg%3D" class="list-group-item"><span class="glyphicon glyphicon-star"></span>&nbsp;IOP Science Journals</a>
+				<a href="/Student/Library/EBooks?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-search"></span>&nbsp;EBooks</a>
+			</div>
+        </div>
+    </div>
+
+
+    
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="headinge01b15cb-19b4-4adf-8cd4-271ca2335eda">
+            <h4 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordiond6977259-dcc9-4f78-938e-605444658cd9" href="#collapsee01b15cb-19b4-4adf-8cd4-271ca2335eda" aria-expanded="false" aria-controls="collapsee01b15cb-19b4-4adf-8cd4-271ca2335eda" class="collapsed">
+                    <i class="fa fa-picture-o"></i> Others
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h4>
+        </div>
+
+        <div id="collapsee01b15cb-19b4-4adf-8cd4-271ca2335eda" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headinge01b15cb-19b4-4adf-8cd4-271ca2335eda" aria-expanded="false">
+            <div>
+                <a href="/Student/Application?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Applications</a>
+                <a href="/Student/SRGApplication?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Research Grant Application</a>
+                <a href="/Student/ParkingApplication" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Parking Applications</a>
+                
+                    <a href="/Student/SwimmingApplication" class="list-group-item"><span class="glyphicon glyphicon-file"></span>&nbsp;Swimming Applications</a>
+                
+
+                                <a href="/Student/Home/OfficialForms?q=mxPlMMGCoVQ%3D" class="list-group-item"><span class="glyphicon glyphicon-download"></span>&nbsp;Download Forms</a>
+                
+            </div>
+        </div>
+    </div>
+
+    <div class="panel panel-default">
+        <div class="panel-heading" role="tab" id="headingaf15514a-3237-42ce-91dd-a055f94f65dc">
+            <h5 class="panel-title">
+                <a data-toggle="collapse" data-parent="#accordiond6977259-dcc9-4f78-938e-605444658cd9" href="#collapseaf15514a-3237-42ce-91dd-a055f94f65dc" aria-expanded="false" aria-controls="collapseaf15514a-3237-42ce-91dd-a055f94f65dc" class="collapsed">
+                    <i class="fa fa-table"></i> Messages
+                    <i class="pull-right fa fa-caret-down"></i>
+                </a>
+            </h5>
+        </div>
+
+        <div id="collapseaf15514a-3237-42ce-91dd-a055f94f65dc" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headingaf15514a-3237-42ce-91dd-a055f94f65dc" aria-expanded="false" style="height: 0px;">
+            <div>
+                <a target="_blank" href="/Message/Email" class="list-group-item"><span class="glyphicon glyphicon-envelope"></span>&nbsp;Mail Box</a>
+            </div>
+        </div>
+    </div>
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+
+</div>
+
+	</div>
+	<div id="main-content" class="col-md-9 col-xs-12">
+		
+
+
+<div>
+    
+<div class="panel panel-default" ng-app="aiub" ng-controller="NotificationController" ng-init="init2('/')">
+    <div class="panel-heading">
+        <div class="row">
+            <div class="col-md-10 col-xs-12 col-sm-12">
+                <h5 class="panel-title">
+                    Notifications
+                </h5>
+            </div>
+            <div class="col-md-2 col-xs-12 col-sm-12">
+                <a href="#" ng-click="LoadNotifications2()" class="btn btn-primary btn-sm ">
+                    <div style="padding-top: 5px;" class=""><i class="glyphicon glyphicon-refresh"></i>&nbsp; Refresh</div>
+                </a>
+            </div>
+        </div>
+    </div>
+    <div class="panel-body">
+        <div ng-show="Notifications.length==0" class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998; text-align: center">
+            <b>Nothing to Show....</b>
+        </div>
+        <div ng-repeat="notification in Notifications">
+            <a href="#" ng-click="GoToUrl(notification)">
+                <div class="row" style="margin: 5px; padding: 5px; background-color: lightblue; border-radius: 15px; color: #3b5998; ">
+                    <div class="col-md-1"><small>{{$index+1}}</small></div>
+                    <div class="col-md-9"><small><b>{{notification.Message}}</b></small></div>
+                    <div class="col-md-2"><small>{{notification.Duration}}</small></div>
+                </div>
+            </a>
+        </div>
+    </div>
+</div>
+</div>
+	</div>
+
+</div>
+
+        </div>
+        
+	
+	<script type="text/javascript">
+		$(document).ready(function () {
+			$('.table-details').footable({
+				"sorting": {
+					"enabled": true
+				}
+			});
+
+			$('.dataTable-Details').DataTable({
+				pageLength: 25,
+				lengthMenu: [10, 25, 50, 100],
+				ordering: false
+			});
+
+			var lastScrollTop = 0;
+
+			$(window).scroll(function (event) {
+				var st = $(this).scrollTop();
+				if (st > lastScrollTop) {
+					if (st > 15) {
+						$(".drawer-menu-link>i").css({ opacity: .33 });
+					}
+				} else {
+					if (st < 15) {
+						$(".drawer-menu-link>i").css({ opacity: 1 });
+					}
+				}
+				lastScrollTop = st;
+				//console.log(st);
+			});
+
+
+
+		});
+	</script>
+
+    </div>
+
+    <script>
+        $(document).ready(function () {
+
+            let devtoolsOpen = false;
+
+            const checkDevTools = function () {
+                const start = performance.now();
+                debugger; // This will slow down if DevTools is open
+                const timeTaken = performance.now() - start;
+
+                devtoolsOpen = timeTaken > 100; // Adjust the threshold as needed
+                if (devtoolsOpen) {
+                    window.location.href = '/Student'; // Redirect to another page
+                }
+            };
+
+            setInterval(checkDevTools, 1000);
+        });
+    </script>
+</body>
+</html>
