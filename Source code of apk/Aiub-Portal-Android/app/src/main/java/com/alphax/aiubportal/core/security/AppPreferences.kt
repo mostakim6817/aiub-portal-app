@@ -99,6 +99,14 @@ class AppPreferences(context: Context) {
         get() = storage.getBoolean("aiubPlusEnabled", true)
         set(value) = storage.edit().putBoolean("aiubPlusEnabled", value).apply()
 
+    var registrationHelperEnabled: Boolean
+        get() = storage.getBoolean("registrationHelperEnabled", false)
+        set(value) = storage.edit().putBoolean("registrationHelperEnabled", value).apply()
+
+    var registrationHelperConfigJson: String
+        get() = storage.getString("registrationHelperConfigJson", "").orEmpty()
+        set(value) = storage.edit().putString("registrationHelperConfigJson", value).apply()
+
     fun readModuleToggles(): Map<String, Boolean> {
         val raw = storage.getString("aiubPlusFeaturesJson", "{}") ?: "{}"
         val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }

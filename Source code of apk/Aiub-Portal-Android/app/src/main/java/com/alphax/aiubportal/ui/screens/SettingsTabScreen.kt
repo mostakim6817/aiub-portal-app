@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.alphax.aiubportal.core.registration.RegistrationHelperConfigParser
 import com.alphax.aiubportal.ui.PortalViewModel
 import com.alphax.aiubportal.ui.components.GroupCaption
 import com.alphax.aiubportal.ui.components.PillSwitch
@@ -77,6 +82,13 @@ fun SettingsTabScreen(vm: PortalViewModel) {
     var signOutDialog by remember { mutableStateOf(false) }
     var aboutDialog by remember { mutableStateOf(false) }
     var expandModules by remember { mutableStateOf(false) }
+    var helperEditorOpen by remember { mutableStateOf(false) }
+    var savedHelperJson by remember { mutableStateOf(vm.preferences.registrationHelperConfigJson) }
+    var helperEditorText by remember { mutableStateOf(savedHelperJson) }
+    var helperEditorError by remember { mutableStateOf<String?>(null) }
+    val helperValidation = remember(savedHelperJson) {
+        RegistrationHelperConfigParser.validateAndNormalize(savedHelperJson)
+    }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Text(
@@ -267,6 +279,48 @@ fun SettingsTabScreen(vm: PortalViewModel) {
 
             item {
                 Column {
+                    GroupCaption("Advanced")
+                    SurfaceCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ToggleOptionRow(
+                                "Registration Helper",
+                                "Follow preferred sections and per-course cooldowns. It will never submit registration or payment.",
+                                settings.registrationHelperEnabled
+                            ) { enabled ->
+                                haptics.tick()
+                                vm.mutateSettings { it.copy(registrationHelperEnabled = enabled) }
+                            }
+
+                            if (settings.registrationHelperEnabled) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        if (helperValidation.isValid) "${helperValidation.config?.courseCount ?: 0} courses saved" else "No valid course plan saved",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (helperValidation.isValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        "Paste a Builder JSON plan. Course names and section labels are normalized before use.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    haptics.tick()
+                                    helperEditorText = savedHelperJson
+                                    helperEditorError = null
+                                    helperEditorOpen = true
+                                }) {
+                                    Text(if (helperValidation.isValid) "Edit course plan" else "Add course plan")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column {
                     GroupCaption("Session")
                     SurfaceCard {
                         Column {
@@ -304,7 +358,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                             Column(Modifier.weight(1f)) {
                                 Text("About", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "App info, version 1.0.0 & developer details",
+                                    "App info, version 1.0.1 & developer details",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -318,12 +372,74 @@ fun SettingsTabScreen(vm: PortalViewModel) {
         }
     }
 
+    if (helperEditorOpen) {
+        AlertDialog(
+            onDismissRequest = { helperEditorOpen = false },
+            title = { Text("Registration course plan") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Paste or edit JSON from the Builder. Saving validates the whole plan; course names and preferred section labels are normalized.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = helperEditorText,
+                        onValueChange = {
+                            helperEditorText = it
+                            helperEditorError = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Course plan JSON") },
+                        placeholder = { Text("Paste JSON with a version and courses array") },
+                        minLines = 8,
+                        maxLines = 12,
+                        isError = helperEditorError != null
+                    )
+                    if (helperEditorError != null) {
+                        Text(
+                            helperEditorError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text(
+                            "Section order is a preference list. Example: CHEMISTRY → B, then D, then K. No final confirmation or payment is automated.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val validation = vm.saveRegistrationHelperConfig(helperEditorText)
+                    val config = validation.config
+                    if (config != null) {
+                        savedHelperJson = config.canonicalJson
+                        helperEditorText = config.canonicalJson
+                        helperEditorError = null
+                        helperEditorOpen = false
+                    } else {
+                        helperEditorError = validation.errorMessage ?: "Invalid course plan."
+                    }
+                }) { Text("Validate & Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { helperEditorOpen = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (aboutDialog) {
         val uriHandler = LocalUriHandler.current
         AlertDialog(
             onDismissRequest = { aboutDialog = false },
             icon = { Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp)) },
-            title = { Text("Aiub Portal · v1.0.0") },
+            title = { Text("Aiub Portal · v1.0.1") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -332,7 +448,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     HorizontalDivider()
-                    Text("Version: 1.0.0 (Build 1)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Version: 1.0.1 (Build 2)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                     Text("Developed by Alpha.X", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     Row(
                         Modifier

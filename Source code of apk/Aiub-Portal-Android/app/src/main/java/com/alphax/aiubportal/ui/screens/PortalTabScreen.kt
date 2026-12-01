@@ -47,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -111,6 +112,7 @@ fun PortalTabScreen(
     val drawerOpen by PortalWebSession.drawerExpanded.collectAsState()
     val topBarOpen by PortalWebSession.topBarVisible.collectAsState()
     val openNotice by PortalWebSession.openNoticeOverlay.collectAsState()
+    val registrationHelper by PortalWebSession.registrationHelperState.collectAsState()
 
     var overflowOpen by remember { mutableStateOf(false) }
     var profileModalOpen by remember { mutableStateOf(false) }
@@ -163,6 +165,9 @@ fun PortalTabScreen(
     LaunchedEffect(darkTheme) { PortalWebSession.updateDarkTheme(darkTheme) }
 
     LaunchedEffect(isActiveTab, openNotice) {
+        if ((!isActiveTab || openNotice != null) && PortalWebSession.isRegistrationHelperRunning()) {
+            vm.stopRegistrationHelper()
+        }
         PortalWebSession.pullToRefresh?.visibility =
             if (isActiveTab && openNotice == null) View.VISIBLE else View.INVISIBLE
         if (isActiveTab && openNotice == null) {
@@ -253,7 +258,7 @@ fun PortalTabScreen(
                                     canFwd = canForward,
                                     onBack = { PortalWebSession.activeWebView?.goBack() },
                                     onHome = { PortalWebSession.returnToPortalHome() },
-                                    onRefresh = { PortalWebSession.activeWebView?.reload() },
+                                    onRefresh = { PortalWebSession.reloadIfRegistrationHelperStopped() },
                                     onFwd = { PortalWebSession.activeWebView?.goForward() },
                                     onOpenBrowser = {
                                         val target = PortalWebSession.activeUrl.value.ifEmpty { PortalSessionClient.PORTAL_ORIGIN }
@@ -364,7 +369,7 @@ fun PortalTabScreen(
                                     canFwd = canForward,
                                     onBack = { PortalWebSession.activeWebView?.goBack() },
                                     onHome = { PortalWebSession.returnToPortalHome() },
-                                    onRefresh = { PortalWebSession.activeWebView?.reload() },
+                                    onRefresh = { PortalWebSession.reloadIfRegistrationHelperStopped() },
                                     onFwd = { PortalWebSession.activeWebView?.goForward() },
                                     onOpenBrowser = {
                                         val target = PortalWebSession.activeUrl.value.ifEmpty { PortalSessionClient.PORTAL_ORIGIN }
@@ -378,6 +383,15 @@ fun PortalTabScreen(
                                 )
                             }
                         }
+                    }
+                    if (registrationHelper.enabled) {
+                        RegistrationHelperHeader(
+                            state = registrationHelper,
+                            onStart = { haptics.tick(); vm.startRegistrationHelper() },
+                            onStop = { haptics.tick(); vm.stopRegistrationHelper() }
+                        )
+                    }
+                    if (!onHomePage || registrationHelper.enabled) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                     }
                 }
@@ -400,7 +414,7 @@ fun PortalTabScreen(
                             setColorSchemeColors(refreshAccent)
                             setDistanceToTriggerSync((130 * ctx.resources.displayMetrics.density).toInt())
                             setOnChildScrollUpCallback { _, _ -> PortalWebSession.swipeRefreshLocked || wv.canScrollVertically(-1) }
-                            setOnRefreshListener { PortalWebSession.activeWebView?.reload() }
+                            setOnRefreshListener { PortalWebSession.reloadIfRegistrationHelperStopped() }
                             visibility = if (isActiveTab && openNotice == null) View.VISIBLE else View.INVISIBLE
                         }
                         PortalWebSession.pullToRefresh = swipe
@@ -420,7 +434,7 @@ fun PortalTabScreen(
                         NetworkErrorPlaceholder(errorText!!) {
                             haptics.click()
                             PortalWebSession.errorText.value = null
-                            PortalWebSession.activeWebView?.reload()
+                            PortalWebSession.reloadIfRegistrationHelperStopped()
                         }
                     }
                 }
