@@ -72,6 +72,12 @@ jobs:
         working-directory: Source code of apk/Aiub-Portal-Android
         run: ./gradlew --no-daemon :app:assembleRelease
 
+      - name: Verify APK signatures
+        working-directory: Source code of apk/Aiub-Portal-Android
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+
       - name: Upload release APK
         if: always()
         uses: actions/upload-artifact@v4
@@ -85,6 +91,39 @@ jobs:
         if: always()
         working-directory: Source code of apk/Aiub-Portal-Android
         run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Capture unit test report
+        if: always()
+        working-directory: Source code of apk/Aiub-Portal-Android
+        shell: bash
+        run: |
+          report_dir="$GITHUB_WORKSPACE/artifacts/test-results"
+          mkdir -p "$report_dir"
+          for report in app/build/test-results/testDebugUnitTest/*.xml; do
+            [[ -f "$report" ]] && cp "$report" "$report_dir/"
+          done
+          python3 - <<'PY' > "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt"
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          reports = sorted(Path("app/build/test-results/testDebugUnitTest").glob("*.xml"))
+          if not reports:
+              print("No JUnit XML report was generated.")
+          for report in reports:
+              root = ET.parse(report).getroot()
+              print(f"{report.name}: tests={root.get('tests', '?')}, failures={root.get('failures', '0')}, errors={root.get('errors', '0')}")
+              for case in root.findall(".//testcase"):
+                  issue = case.find("failure")
+                  if issue is None:
+                      issue = case.find("error")
+                  if issue is not None:
+                      print(f"  {case.get('classname', '')}.{case.get('name', '')}: {issue.get('message', '')}")
+                      detail = (issue.text or "").strip()
+                      if detail:
+                          print("  " + detail[:2000].replace("\n", "\n  "))
+          PY
+          cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt"
+          cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Copy APKs to workspace deliverables
         if: always()
@@ -112,6 +151,12 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -f artifacts/*.apk
+          if compgen -G 'artifacts/test-results/*.xml' >/dev/null; then
+            git add -f artifacts/test-results/*.xml
+          fi
+          if [[ -f artifacts/test-results-summary.txt ]]; then
+            git add -f artifacts/test-results-summary.txt
+          fi
           if git diff --cached --quiet; then
             echo 'APK deliverables are unchanged.'
             exit 0
