@@ -10,7 +10,9 @@ import org.json.JSONObject
  * `rc.RegisterableSections`; section names come from `s.Title`; and each checkbox
  * binds `s.Registered` before calling `RegisterUnregisterSection(s)`. A per-course
  * `rc.Timer` gates another Load Section request, not selection from already-rendered
- * section rows. The helper only clicks those section checkboxes / Load Section links.
+ * section rows. Repeated titles (for example B on separate ClassIDs) stay as distinct
+ * rows; the first available row matching a preferred title is selected. The helper only
+ * clicks those section checkboxes / Load Section links.
  */
 internal object RegistrationHelperScripts {
     val SURVEY_PAGE = """
@@ -134,7 +136,11 @@ internal object RegistrationHelperScripts {
         val template = """
             (function(){
               function result(kind,extra){var out={kind:kind};if(extra)Object.keys(extra).forEach(function(key){out[key]=extra[key];});return JSON.stringify(out);}
-              function norm(value){return String(value==null?'':value).trim().replace(/\s+/g,' ').toUpperCase();}
+              function norm(value){
+                var text=String(value==null?'':value);
+                if(typeof text.normalize==='function')text=text.normalize('NFKC');
+                return text.replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/\s+/g,' ').trim().toUpperCase();
+              }
               // Match the portal's actual Angular Title fields to the JSON names. Keep punctuation
               // intact so distinct course names cannot collapse into an unsafe fuzzy match.
               function courseKey(value){return norm(value);}
@@ -283,12 +289,13 @@ internal object RegistrationHelperScripts {
                   var sectionModel=sectionScope&&sectionScope.s?sectionScope.s:null;
                   var visibleLabel=sectionTitleFromInput(input);
                   var modelLabel=String(sectionModel&&sectionModel.Title||'');
-                  var key=sectionKey(modelLabel||visibleLabel);
+                  var key=sectionKey(visibleLabel||modelLabel);
                   if(!key)return;
                   var matchingModels=modelSections.filter(function(item){return sectionKey(item&&item.Title)===key;});
                   if(!sectionModel&&matchingModels.length===1)sectionModel=matchingModels[0];
                   var mismatched=!!(modelLabel&&visibleLabel&&sectionKey(modelLabel)!==sectionKey(visibleLabel));
-                  var ambiguous=!!(mismatched||matchingModels.length>1||(sectionModel&&matchingModels.length===1&&matchingModels[0]!==sectionModel));
+                  var modelConflict=!!(sectionModel&&matchingModels.length===1&&matchingModels[0]!==sectionModel);
+                  var ambiguous=!!(mismatched||modelConflict);
                   var cells=input.closest('tr')?input.closest('tr').querySelectorAll('td'):[];
                   var seatText=cells.length>=4?textOf(cells[3]):'';
                   var seatMatch=/(\d+)\s*\/\s*(\d+)/.exec(seatText);
@@ -296,7 +303,7 @@ internal object RegistrationHelperScripts {
                   var capacity=seatMatch?Number(seatMatch[2]):Number(sectionModel&&sectionModel.Capacity);
                   resultList.push({
                     key:key,
-                    label:modelLabel||visibleLabel,
+                    label:visibleLabel||modelLabel,
                     input:input,
                     model:sectionModel,
                     ambiguous:ambiguous,
@@ -311,15 +318,14 @@ internal object RegistrationHelperScripts {
                   var key=sectionKey(section&&section.Title);
                   if(!key||resultList.some(function(item){return item.key===key&&item.model===section;}))return;
                   var sameKey=resultList.filter(function(item){return item.key===key;});
-                  if(sameKey.length===1&&!sameKey[0].model){
+                  if(sameKey.length===1&&!sameKey[0].model&&modelCounts[key]===1){
                     sameKey[0].model=section;
                     sameKey[0].registered=sameKey[0].registered||!!section.Registered;
                     return;
                   }
-                  if(sameKey.length) {
-                    sameKey.forEach(function(item){item.ambiguous=true;});
-                    return;
-                  }
+                  // Duplicate portal titles (for example two distinct ClassIDs both titled B)
+                  // are separate selectable rows. Keep their DOM order; do not collapse or reject them.
+                  if(sameKey.length)return;
                   var students=Number(section.StudentCount);
                   var capacity=Number(section.Capacity);
                   resultList.push({
@@ -327,7 +333,7 @@ internal object RegistrationHelperScripts {
                     label:String(section.Title||''),
                     input:null,
                     model:section,
-                    ambiguous:(modelCounts[key]||0)>1,
+                    ambiguous:false,
                     registered:!!section.Registered,
                     disabled:false,
                     full:Number.isFinite(students)&&Number.isFinite(capacity)&&capacity>0&&students>=capacity,
@@ -335,7 +341,6 @@ internal object RegistrationHelperScripts {
                     capacity:capacity
                   });
                 });
-                resultList.forEach(function(item){if((modelCounts[item.key]||0)>1)item.ambiguous=true;});
                 return resultList;
               }
               function cooldownRemaining(row,model,courseName,now,runtime){
@@ -469,10 +474,11 @@ internal object RegistrationHelperScripts {
                   var chosen=null;
                   for(var preferenceIndex=0;preferenceIndex<preferences.length;preferenceIndex++){
                     var preference=preferences[preferenceIndex];
-                    var matches=sections.filter(function(item){return item.key===preference;});
-                    if(matches.length!==1)continue;
-                    var section=matches[0];
-                    if(section.ambiguous||section.registered||!section.input||section.disabled||section.full)continue;
+                    var matches=sections.filter(function(item){return item.key===preference&&!item.ambiguous;});
+                    var section=matches.find(function(item){
+                      return !item.registered&&!!item.input&&!item.disabled&&!item.full;
+                    });
+                    if(!section)continue;
                     chosen=section;
                     break;
                   }
@@ -485,10 +491,12 @@ internal object RegistrationHelperScripts {
                     var preferenceReport=preferences.map(function(preference){
                       var matches=sections.filter(function(item){return item.key===preference;});
                       if(!matches.length)return preference+' (not listed)';
-                      if(matches.length>1||matches[0].ambiguous)return preference+' (ambiguous)';
-                      if(matches[0].full)return preference+' (full)';
-                      if(matches[0].disabled)return preference+' (disabled)';
-                      if(!matches[0].input)return preference+' (no visible checkbox)';
+                      var safeMatches=matches.filter(function(item){return !item.ambiguous;});
+                      if(!safeMatches.length)return preference+' (title mismatch)';
+                      if(safeMatches.some(function(item){return !item.registered&&item.input&&!item.disabled&&!item.full;}))return preference+' (available)';
+                      if(safeMatches.every(function(item){return item.full;}))return preference+' (full)';
+                      if(safeMatches.every(function(item){return item.disabled;}))return preference+' (disabled)';
+                      if(safeMatches.every(function(item){return !item.input;}))return preference+' (no visible checkbox)';
                       return preference+' (unavailable)';
                     }).join(', ');
                     var portalTitles=sections.map(function(section){return section.label||section.key;}).join(', ');

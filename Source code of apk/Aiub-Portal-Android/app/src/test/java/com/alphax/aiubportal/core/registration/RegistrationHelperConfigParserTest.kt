@@ -28,6 +28,29 @@ class RegistrationHelperConfigParserTest {
     }
 
     @Test
+    fun splitsCommaSeparatedPreferencesInTheirOriginalOrder() {
+        val result = RegistrationHelperConfigParser.validateAndNormalize(
+            """{"version":1,"courses":[{"name":"PRINCIPLES OF ACCOUNTING","sections":[" b, A "]}]}"""
+        )
+
+        val config = result.config ?: throw AssertionError("Expected comma-separated preferences to be accepted")
+        assertEquals(listOf("B", "A"), config.courses.single().sections)
+        val canonicalSections = org.json.JSONObject(config.canonicalJson)
+            .getJSONArray("courses").getJSONObject(0).getJSONArray("sections")
+        assertEquals(listOf("B", "A"), (0 until canonicalSections.length()).map { canonicalSections.getString(it) })
+    }
+
+    @Test
+    fun rejectsDuplicatesAcrossCommaSeparatedPreferences() {
+        val result = RegistrationHelperConfigParser.validateAndNormalize(
+            """{"version":1,"courses":[{"name":"PRINCIPLES OF ACCOUNTING","sections":["B,A","a"]}]}"""
+        )
+
+        assertNull(result.config)
+        assertFalse(result.errorMessage.isNullOrBlank())
+    }
+
+    @Test
     fun rejectsDuplicateCoursesCaseInsensitively() {
         val result = RegistrationHelperConfigParser.validateAndNormalize(
             """{"version":1,"courses":[{"name":"chemistry","sections":["A"]},{"name":" CHEMISTRY ","sections":["B"]}]}"""

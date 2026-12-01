@@ -85,15 +85,24 @@ object RegistrationHelperConfigParser {
                     if (inputSection !is String) {
                         return RegistrationHelperValidation(errorMessage = "Section ${sectionIndex + 1} for '$name' must be text.")
                     }
-                    val section = normalizeSection(inputSection)
-                    if (section.isBlank()) {
+                    val sectionParts = inputSection.split(',', limit = MAX_SECTIONS_PER_COURSE + 1)
+                    if (sectionParts.any { it.isBlank() }) {
                         return RegistrationHelperValidation(errorMessage = "Section ${sectionIndex + 1} for '$name' is empty.")
                     }
-                    if (!seenSections.add(section)) {
-                        return RegistrationHelperValidation(errorMessage = "Section '$section' is duplicated for '$name'.")
+                    if (parsedSections.size + sectionParts.size > MAX_SECTIONS_PER_COURSE) {
+                        return RegistrationHelperValidation(errorMessage = "'$name' cannot contain more than $MAX_SECTIONS_PER_COURSE preferred sections.")
                     }
-                    normalizedSections.put(section)
-                    parsedSections.add(section)
+                    for (sectionPart in sectionParts) {
+                        val section = normalizeSection(sectionPart)
+                        if (section.isBlank()) {
+                            return RegistrationHelperValidation(errorMessage = "Section ${sectionIndex + 1} for '$name' is empty.")
+                        }
+                        if (!seenSections.add(section)) {
+                            return RegistrationHelperValidation(errorMessage = "Section '$section' is duplicated for '$name'.")
+                        }
+                        normalizedSections.put(section)
+                        parsedSections.add(section)
+                    }
                 }
 
                 normalizedCourses.put(

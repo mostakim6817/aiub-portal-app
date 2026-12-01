@@ -115,8 +115,8 @@
           </div>
           <div class="field">
             <label for="section-names">Section</label>
-            <input class="input" id="section-names" type="text" placeholder="যেমন: B-D-K-M" maxlength="160" autocomplete="off">
-            <p class="hint">প্রথম section আগে চেষ্টা হবে।</p>
+            <input class="input" id="section-names" type="text" placeholder="যেমন: B-D-K-M বা B,D,K,M" maxlength="160" autocomplete="off">
+            <p class="hint">B-A বা B,A লিখুন; প্রথম section আগে চেষ্টা হবে।</p>
             <p class="error" id="section-error"></p>
           </div>
         </div>
@@ -156,7 +156,9 @@
           return saved.courses.map((item, index) => ({
             id: Number.isInteger(item.id) ? item.id : index + 1,
             name: typeof item.name === 'string' ? normalizeCourseName(item.name) : '',
-            sections: Array.isArray(item.sections) ? item.sections.map(normalizeSection).filter(Boolean) : []
+            sections: Array.isArray(item.sections)
+              ? item.sections.flatMap(section => typeof section === 'string' ? section.split(',').map(normalizeSection) : []).filter(Boolean)
+              : []
           }));
         } catch (_) { return []; }
       }
@@ -208,8 +210,8 @@
         editingId = null;
       }
       function parseSections(raw) {
-        const parts = String(raw || '').split('-').map(part => part.trim());
-        if (!parts.length || parts.some(part => !part)) return { error: 'Section-গুলো hyphen দিয়ে আলাদা করুন, যেমন B-D-K-M।' };
+        const parts = String(raw || '').split(/[-,]/).map(part => part.trim());
+        if (!parts.length || parts.some(part => !part)) return { error: 'Section-গুলো hyphen বা comma দিয়ে আলাদা করুন, যেমন B-D-K-M।' };
         const sections = parts.map(normalizeSection);
         const unique = new Set(sections.map(item => item.toLocaleLowerCase('en-US')));
         if (unique.size !== sections.length) return { error: 'একই section একাধিকবার দেওয়া হয়েছে।' };
