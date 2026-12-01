@@ -25,6 +25,9 @@ import android.webkit.WebViewClient
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.alphax.aiubportal.core.model.NoticeEntry
 import com.alphax.aiubportal.core.network.PortalSessionClient
+import com.alphax.aiubportal.core.registration.RegistrationHelperConfigParser
+import com.alphax.aiubportal.core.registration.RegistrationHelperCourse
+import com.alphax.aiubportal.core.registration.RegistrationHelperExecutionState
 import com.alphax.aiubportal.core.security.AppPreferences
 import com.alphax.aiubportal.downloads.DownloadRepository
 import com.alphax.aiubportal.ui.components.emitHapticPulse
@@ -34,9 +37,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import java.io.ByteArrayInputStream
+import java.util.Locale
 
 /**
  * Exposed to portal pages as `window.AiubAndroidBridge`.
@@ -208,6 +213,23 @@ object PortalWebSession {
     val openNoticeOverlay = MutableStateFlow<Pair<String, String>?>(null)
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val registrationHelperHandler = Handler(Looper.getMainLooper())
+    private var registrationHelperGeneration = 0L
+    private var registrationHelperTickInFlight = false
+    private var registrationHelperNextClicked = false
+    private var registrationHelperStartedOnCourseList = false
+    private var registrationHelperNextPollAt = 0L
+    private var registrationHelperPreviousRefreshLock = false
+    private var registrationHelperConfigJson = ""
+    private var registrationHelperPlan: List<RegistrationHelperCourse> = emptyList()
+    private var registrationHelperTransientErrors = 0
+    private var registrationHelperPendingRunnable: Runnable? = null
+    private val registrationHelperFinished = LinkedHashMap<String, String>()
+    private val registrationHelperLoadTimes = LinkedHashMap<String, Long>()
+    private val registrationHelperSelectionAttempts = LinkedHashMap<String, Pair<String, Long>>()
+    private val registrationHelperCooldownObservedAt = LinkedHashMap<String, Long>()
+
+    val registrationHelperState = MutableStateFlow(RegistrationHelperExecutionState())
 
     var onShowToast: ((String) -> Unit)? = null
     var onSessionTimedOut: (() -> Unit)? = null
@@ -218,6 +240,438 @@ object PortalWebSession {
 
     fun attachPreferences(prefs: AppPreferences) {
         preferences = prefs
+        setRegistrationHelperEnabled(prefs.registrationHelperEnabled)
+    }
+
+    fun setRegistrationHelperEnabled(enabled: Boolean) {
+        if (!enabled) {
+            stopRegistrationHelperInternal("Registration Helper is off.")
+            registrationHelperState.value = RegistrationHelperExecutionState(
+                enabled = false,
+                running = false,
+                status = "Registration Helper is off. Saved course data is kept on this device."
+            )
+            return
+        }
+
+        val current = registrationHelperState.value
+        registrationHelperState.value = current.copy(
+            enabled = true,
+            status = if (current.running) current.status else "Ready. Open Registration, then tap Start."
+        )
+    }
+
+    fun saveRegistrationHelperConfig(canonicalJson: String) {
+        preferences?.registrationHelperConfigJson = canonicalJson
+        if (registrationHelperState.value.running) {
+            stopRegistrationHelperInternal("Course plan updated. Tap Start to use the new plan.")
+        }
+        if (registrationHelperState.value.enabled) {
+            registrationHelperState.value = registrationHelperState.value.copy(
+                status = "Course plan saved and validated. Ready to start.",
+                progress = ""
+            )
+        }
+    }
+
+    fun startRegistrationHelper() {
+        if (preferences?.registrationHelperEnabled != true) {
+            registrationHelperState.value = registrationHelperState.value.copy(
+                enabled = false,
+                running = false,
+                status = "Turn on Registration Helper in Settings first."
+            )
+            onShowToast?.invoke("Turn on Registration Helper in Settings first")
+            return
+        }
+
+        val validation = RegistrationHelperConfigParser.validateAndNormalize(
+            preferences?.registrationHelperConfigJson.orEmpty()
+        )
+        val config = validation.config
+        if (config == null) {
+            val message = validation.errorMessage ?: "Save a valid course plan in Settings first."
+            registrationHelperState.value = registrationHelperState.value.copy(
+                enabled = true,
+                running = false,
+                status = message,
+                progress = ""
+            )
+            onShowToast?.invoke(message)
+            return
+        }
+
+        val webView = activeWebView
+        val pageUrl = webView?.url?.takeIf { it.isNotBlank() } ?: activeUrl.value
+        if (webView == null || !isSupportedRegistrationUrl(pageUrl)) {
+            val message = "Open the Registration start or course-list page, then tap Start."
+            registrationHelperState.value = registrationHelperState.value.copy(
+                enabled = true,
+                running = false,
+                status = message,
+                progress = ""
+            )
+            onShowToast?.invoke(message)
+            return
+        }
+
+        registrationHelperHandler.removeCallbacksAndMessages(null)
+        registrationHelperGeneration++
+        registrationHelperTickInFlight = false
+        registrationHelperNextClicked = false
+        registrationHelperStartedOnCourseList = isCourseListUrl(pageUrl)
+        registrationHelperNextPollAt = 0L
+        registrationHelperPreviousRefreshLock = swipeRefreshLocked
+        registrationHelperConfigJson = config.canonicalJson
+        registrationHelperPlan = config.courses
+        registrationHelperTransientErrors = 0
+        registrationHelperFinished.clear()
+        registrationHelperLoadTimes.clear()
+        registrationHelperSelectionAttempts.clear()
+        registrationHelperCooldownObservedAt.clear()
+        swipeRefreshLocked = true
+        topBarVisible.value = true
+        registrationHelperState.value = RegistrationHelperExecutionState(
+            enabled = true,
+            running = true,
+            status = "Checking the Registration page…",
+            progress = "0 / ${config.courseCount} courses"
+        )
+        scheduleRegistrationHelperTick(0L)
+    }
+
+    fun stopRegistrationHelper() {
+        stopRegistrationHelperInternal("Stopped. Completed section selections were left in place.")
+    }
+
+    fun isRegistrationHelperRunning(): Boolean = registrationHelperState.value.running
+
+    fun reloadIfRegistrationHelperStopped(): Boolean {
+        if (registrationHelperState.value.running) {
+            onShowToast?.invoke("Stop Registration Helper before refreshing this page.")
+            return false
+        }
+        activeWebView?.reload()
+        return true
+    }
+
+    private fun stopRegistrationHelperInternal(status: String) {
+        val wasRunning = registrationHelperState.value.running
+        registrationHelperGeneration++
+        registrationHelperHandler.removeCallbacksAndMessages(null)
+        registrationHelperPendingRunnable = null
+        registrationHelperTickInFlight = false
+        if (wasRunning) {
+            swipeRefreshLocked = registrationHelperPreviousRefreshLock
+            pullToRefresh?.isRefreshing = false
+        }
+        topBarVisible.value = true
+        val enabled = preferences?.registrationHelperEnabled ?: registrationHelperState.value.enabled
+        registrationHelperState.value = registrationHelperState.value.copy(
+            enabled = enabled,
+            running = false,
+            status = status,
+            progress = helperProgress()
+        )
+    }
+
+    private fun scheduleRegistrationHelperTick(delayMillis: Long) {
+        if (!registrationHelperState.value.running) return
+        registrationHelperPendingRunnable?.let { registrationHelperHandler.removeCallbacks(it) }
+        val generation = registrationHelperGeneration
+        val runnable = Runnable {
+            registrationHelperPendingRunnable = null
+            if (generation == registrationHelperGeneration && registrationHelperState.value.running) {
+                tickRegistrationHelper(generation)
+            }
+        }
+        registrationHelperPendingRunnable = runnable
+        registrationHelperHandler.postDelayed(runnable, delayMillis.coerceAtLeast(0L))
+    }
+
+    private fun tickRegistrationHelper(generation: Long) {
+        if (!registrationHelperState.value.running || registrationHelperTickInFlight) return
+        val webView = activeWebView
+        if (webView == null) {
+            stopRegistrationHelperInternal("Portal page closed. Start again after opening Registration.")
+            return
+        }
+
+        registrationHelperTickInFlight = true
+        val requestedUrl = webView.url.orEmpty()
+        webView.evaluateJavascript(RegistrationHelperScripts.SURVEY_PAGE) { raw ->
+            if (generation != registrationHelperGeneration || !registrationHelperState.value.running) return@evaluateJavascript
+            registrationHelperTickInFlight = false
+            val currentUrl = activeWebView?.url.orEmpty()
+            if (requestedUrl.isNotBlank() && currentUrl.isNotBlank() && requestedUrl != currentUrl) {
+                scheduleRegistrationHelperTick(250L)
+                return@evaluateJavascript
+            }
+            val survey = decodeHelperResult(raw)
+            if (survey == null) {
+                registrationHelperTransientErrors++
+                if (registrationHelperTransientErrors >= 5) {
+                    stopRegistrationHelperInternal("Could not read the portal page safely. Check the page and tap Start again.")
+                } else {
+                    scheduleRegistrationHelperTick(1_000L)
+                }
+                return@evaluateJavascript
+            }
+            registrationHelperTransientErrors = 0
+
+            when (survey.optString("page")) {
+                "list" -> {
+                    val timer = if (survey.isNull("timer")) null else survey.optDouble("timer", Double.NaN)
+                    if (timer == null || !timer.isFinite()) {
+                        updateRegistrationHelperStatus("Waiting for the portal countdown…")
+                        scheduleRegistrationHelperTick(1_000L)
+                    } else if (timer > 0.0) {
+                        updateRegistrationHelperStatus("Portal countdown: ${timer.toInt()}s. Keep this page open; do not refresh.")
+                        scheduleRegistrationHelperTick(1_000L)
+                    } else {
+                        runRegistrationHelperCourseTick(generation)
+                    }
+                }
+                "first" -> handleRegistrationFirstPage(survey.optBoolean("next"), generation)
+                "loading" -> {
+                    updateRegistrationHelperStatus("Waiting for the Registration course list…")
+                    scheduleRegistrationHelperTick(1_000L)
+                }
+                "other-registration" -> {
+                    stopRegistrationHelperInternal("This Registration page is not supported. No further action was taken.")
+                }
+                else -> {
+                    val currentUrl = activeWebView?.url.orEmpty().ifBlank { requestedUrl }
+                    stopRegistrationHelperInternal(
+                        if (currentUrl.isNotBlank() && !isSupportedRegistrationUrl(currentUrl)) {
+                            "Stopped because the portal left Registration. No final confirmation was submitted."
+                        } else {
+                            "Registration page not detected. Open the Registration page and tap Start again."
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleRegistrationFirstPage(nextVisible: Boolean, generation: Long) {
+        if (registrationHelperStartedOnCourseList) {
+            stopRegistrationHelperInternal("Stopped because the page returned to Registration start. No action was repeated.")
+            return
+        }
+        if (registrationHelperNextClicked) {
+            updateRegistrationHelperStatus("Next was activated once. Waiting for the portal course list; do not refresh.")
+            scheduleRegistrationHelperTick(1_000L)
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (now < registrationHelperNextPollAt) {
+            scheduleRegistrationHelperTick(registrationHelperNextPollAt - now)
+            return
+        }
+        if (!nextVisible) {
+            updateRegistrationHelperStatus("Waiting for the portal Next button…")
+            registrationHelperNextPollAt = now + 5_000L
+            scheduleRegistrationHelperTick(5_000L)
+            return
+        }
+
+        registrationHelperNextClicked = true
+        updateRegistrationHelperStatus("Next is available. Opening the course list once…")
+        val webView = activeWebView ?: run {
+            stopRegistrationHelperInternal("Portal page closed before Next could be activated.")
+            return
+        }
+        webView.evaluateJavascript(RegistrationHelperScripts.CLICK_NEXT_ONCE) { raw ->
+            if (generation != registrationHelperGeneration || !registrationHelperState.value.running) return@evaluateJavascript
+            val clicked = decodeHelperResult(raw)?.optBoolean("clicked", false) == true
+            if (clicked) {
+                registrationHelperNextPollAt = Long.MAX_VALUE
+                updateRegistrationHelperStatus("Next activated once. Waiting for the portal’s 60-second timer; do not refresh.")
+                scheduleRegistrationHelperTick(1_000L)
+            } else {
+                registrationHelperNextClicked = false
+                registrationHelperNextPollAt = System.currentTimeMillis() + 5_000L
+                updateRegistrationHelperStatus("Next changed before it could be activated. Checking again in 5 seconds…")
+                scheduleRegistrationHelperTick(5_000L)
+            }
+        }
+    }
+
+    private fun runRegistrationHelperCourseTick(generation: Long) {
+        val webView = activeWebView ?: run {
+            stopRegistrationHelperInternal("Portal page closed. Completed selections were left in place.")
+            return
+        }
+        registrationHelperTickInFlight = true
+        val requestedUrl = webView.url.orEmpty()
+        val script = RegistrationHelperScripts.processCourseList(
+            registrationHelperConfigJson,
+            registrationHelperRuntimeJson()
+        )
+        webView.evaluateJavascript(script) { raw ->
+            if (generation != registrationHelperGeneration || !registrationHelperState.value.running) return@evaluateJavascript
+            registrationHelperTickInFlight = false
+            val currentUrl = activeWebView?.url.orEmpty()
+            if (requestedUrl.isNotBlank() && currentUrl.isNotBlank() && requestedUrl != currentUrl) {
+                scheduleRegistrationHelperTick(250L)
+                return@evaluateJavascript
+            }
+            val result = decodeHelperResult(raw)
+            if (result == null) {
+                handleRegistrationHelperTransientFailure("Could not read the course list safely.")
+                return@evaluateJavascript
+            }
+            handleRegistrationHelperCourseResult(result)
+        }
+    }
+
+    private fun handleRegistrationHelperCourseResult(result: JSONObject) {
+        val kind = result.optString("kind")
+        val course = result.optString("course").trim().uppercase(Locale.ROOT)
+        val reason = result.optString("reason").ifBlank { "" }
+        when (kind) {
+            "waiting-timer" -> {
+                val seconds = result.optInt("timer", 0)
+                updateRegistrationHelperStatus("Portal countdown: ${seconds}s. Keep this page open; do not refresh.")
+                scheduleRegistrationHelperTick(1_000L)
+            }
+            "page-loading", "timer-unknown", "course-data-loading" -> {
+                updateRegistrationHelperStatus("Waiting for the course list to finish loading…")
+                scheduleRegistrationHelperTick(1_000L)
+            }
+            "info-dismissed" -> {
+                updateRegistrationHelperStatus("Information note closed. Checking configured courses…")
+                scheduleRegistrationHelperTick(600L)
+            }
+            "cooldown-dismissed" -> {
+                updateRegistrationHelperStatus("Cooldown notice closed. Waiting for this course’s own timer.")
+                scheduleRegistrationHelperTick(1_000L)
+            }
+            "popup-blocked", "unexpected-dialog" -> {
+                stopRegistrationHelperInternal(result.optString("message").ifBlank { "A portal dialog needs your attention. Automation stopped safely." })
+                onShowToast?.invoke("Registration Helper paused for a portal dialog")
+            }
+            "course-not-found" -> {
+                finishRegistrationHelperCourse(course, "skipped", "Skipped $course — it was not found in the course list.")
+            }
+            "course-done" -> {
+                finishRegistrationHelperCourse(course, "selected", "$course is complete. Continuing with the next course.")
+            }
+            "course-skipped" -> {
+                finishRegistrationHelperCourse(course, "skipped", "Skipped $course — $reason")
+            }
+            "cooldown-observed" -> {
+                registrationHelperCooldownObservedAt.putIfAbsent(course, System.currentTimeMillis())
+                updateRegistrationHelperStatus("Checking $course’s Load Section cooldown…")
+                scheduleRegistrationHelperTick(1_000L)
+            }
+            "load-clicked" -> {
+                registrationHelperLoadTimes[course] = System.currentTimeMillis()
+                registrationHelperCooldownObservedAt.remove(course)
+                updateRegistrationHelperStatus("Loading sections for $course. Its cooldown is tracked separately.")
+                scheduleRegistrationHelperTick(1_000L)
+            }
+            "section-clicked" -> {
+                val section = result.optString("section").trim().uppercase(Locale.ROOT)
+                registrationHelperSelectionAttempts[course] = section to System.currentTimeMillis()
+                updateRegistrationHelperStatus("Requesting $course — section $section. Waiting for portal confirmation…")
+                scheduleRegistrationHelperTick(1_000L)
+            }
+            "waiting-courses" -> {
+                val message = result.optString("message").ifBlank { "Waiting for a course cooldown." }
+                val remaining = result.optLong("remainingMs", 0L)
+                val suffix = if (remaining > 0L) " (${((remaining + 999L) / 1_000L)}s)" else ""
+                updateRegistrationHelperStatus("${result.optString("course").ifBlank { "Course" }}: $message$suffix")
+                scheduleRegistrationHelperTick(1_000L)
+            }
+            "load-control-missing", "page-not-ready" -> {
+                handleRegistrationHelperTransientFailure(
+                    result.optString("course").ifBlank { "Course list" } + ": waiting for the correct Load Section control."
+                )
+            }
+            "invalid-plan" -> stopRegistrationHelperInternal("The saved course plan is invalid. Update it in Settings.")
+            "script-error" -> handleRegistrationHelperTransientFailure(
+                "The portal layout could not be read safely: ${result.optString("message").take(120)}"
+            )
+            "all-complete" -> finishRegistrationHelperRun()
+            else -> {
+                handleRegistrationHelperTransientFailure("Waiting for the Registration page to become ready…")
+            }
+        }
+    }
+
+    private fun finishRegistrationHelperCourse(course: String, outcome: String, status: String) {
+        if (course.isNotBlank()) registrationHelperFinished[course] = outcome
+        registrationHelperTransientErrors = 0
+        updateRegistrationHelperStatus(status)
+        scheduleRegistrationHelperTick(250L)
+    }
+
+    private fun handleRegistrationHelperTransientFailure(message: String) {
+        registrationHelperTransientErrors++
+        if (registrationHelperTransientErrors >= 8) {
+            stopRegistrationHelperInternal("$message Automation stopped without changing any additional selections.")
+        } else {
+            updateRegistrationHelperStatus(message)
+            scheduleRegistrationHelperTick(1_000L)
+        }
+    }
+
+    private fun finishRegistrationHelperRun() {
+        val selected = registrationHelperFinished.values.count { it == "selected" }
+        val skipped = registrationHelperFinished.values.count { it == "skipped" }
+        val summary = "Finished. $selected complete; $skipped skipped. Review the portal before submitting registration."
+        stopRegistrationHelperInternal(summary)
+    }
+
+    private fun updateRegistrationHelperStatus(status: String) {
+        val current = registrationHelperState.value
+        registrationHelperState.value = current.copy(
+            enabled = preferences?.registrationHelperEnabled ?: current.enabled,
+            running = true,
+            status = status,
+            progress = helperProgress()
+        )
+    }
+
+    private fun helperProgress(): String = if (registrationHelperPlan.isEmpty()) "" else
+        "${registrationHelperFinished.size} / ${registrationHelperPlan.size} courses"
+
+    private fun registrationHelperRuntimeJson(): String {
+        val finished = JSONObject()
+        registrationHelperFinished.forEach { (name, outcome) -> finished.put(name, outcome) }
+        val loads = JSONObject()
+        registrationHelperLoadTimes.forEach { (name, time) -> loads.put(name, time) }
+        val attempts = JSONObject()
+        registrationHelperSelectionAttempts.forEach { (name, attempt) ->
+            attempts.put(name, JSONObject().put("section", attempt.first).put("at", attempt.second))
+        }
+        val observed = JSONObject()
+        registrationHelperCooldownObservedAt.forEach { (name, time) -> observed.put(name, time) }
+        return JSONObject()
+            .put("finished", finished)
+            .put("loadTimes", loads)
+            .put("selectionAttempts", attempts)
+            .put("cooldownObservedAt", observed)
+            .toString()
+    }
+
+    private fun decodeHelperResult(raw: String?): JSONObject? {
+        if (raw.isNullOrBlank() || raw == "null") return null
+        val decoded = runCatching { JSONArray("[$raw]").optString(0) }.getOrNull() ?: raw
+        return runCatching { JSONObject(decoded) }.getOrNull()
+    }
+
+    private fun isSupportedRegistrationUrl(url: String): Boolean {
+        val path = runCatching { Uri.parse(url).path.orEmpty().trimEnd('/').lowercase(Locale.ROOT) }.getOrDefault("")
+        return path == "/student/registration" || path == "/student/registration/select2" ||
+            path.startsWith("/student/registration/select2/")
+    }
+
+    private fun isCourseListUrl(url: String): Boolean {
+        val path = runCatching { Uri.parse(url).path.orEmpty().trimEnd('/').lowercase(Locale.ROOT) }.getOrDefault("")
+        return path == "/student/registration/select2" || path.startsWith("/student/registration/select2/")
     }
 
     fun showNoticeOverlay(url: String, title: String) {
@@ -370,7 +824,7 @@ object PortalWebSession {
     fun handlePortalTabResumed() {
         topBarVisible.value = true
         lastBarAnimMillis = System.currentTimeMillis()
-        if (needsReloadAfterConfig) {
+        if (needsReloadAfterConfig && !registrationHelperState.value.running) {
             needsReloadAfterConfig = false
             activeWebView?.reload()
         } else {
@@ -391,6 +845,9 @@ object PortalWebSession {
     }
 
     fun returnToPortalHome() {
+        if (registrationHelperState.value.running) {
+            stopRegistrationHelperInternal("Stopped because you returned to the portal home page. Existing selections were left in place.")
+        }
         topBarVisible.value = true
         lastBarAnimMillis = System.currentTimeMillis()
         drawerExpanded.value = false
@@ -700,11 +1157,19 @@ object PortalWebSession {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 errorText.value = null
                 loadFraction.value = 0.05f
-                swipeRefreshLocked = false
+                if (registrationHelperState.value.running) {
+                    swipeRefreshLocked = true
+                    if (!url.isNullOrBlank() && !isSupportedRegistrationUrl(url)) {
+                        stopRegistrationHelperInternal("Stopped because the portal left Registration. No final confirmation was submitted.")
+                    }
+                } else {
+                    swipeRefreshLocked = false
+                }
                 drawerExpanded.value = false
                 topBarVisible.value = true
                 lastBarAnimMillis = System.currentTimeMillis()
                 if (!url.isNullOrBlank()) activeUrl.value = url
+                registrationHelperTickInFlight = false
                 val printView = url?.lowercase()?.contains("/print") == true
                 view.settings.useWideViewPort = printView
                 view.settings.loadWithOverviewMode = printView
@@ -726,6 +1191,8 @@ object PortalWebSession {
                 if (darkThemeActive) view.evaluateJavascript(jsEnableDarkTheme(), null)
                 view.evaluateJavascript(jsFallbackInjector(url), null)
                 verifySessionStillActive()
+                registrationHelperTickInFlight = false
+                if (registrationHelperState.value.running) scheduleRegistrationHelperTick(350L)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, err: WebResourceError) {
@@ -811,6 +1278,13 @@ object PortalWebSession {
         wv.setOnScrollChangeListener { view, _, scrollY, _, oldScrollY ->
             val now = System.currentTimeMillis()
             val delta = scrollY - oldScrollY
+            if (registrationHelperState.value.running) {
+                if (!topBarVisible.value) {
+                    topBarVisible.value = true
+                    lastBarAnimMillis = now
+                }
+                return@setOnScrollChangeListener
+            }
             if (scrollY <= 16) {
                 if (!topBarVisible.value) {
                     topBarVisible.value = true
@@ -866,6 +1340,9 @@ object PortalWebSession {
     }
 
     fun dispose() {
+        if (registrationHelperState.value.running) {
+            stopRegistrationHelperInternal("Stopped because the portal session ended. Completed selections were left in place.")
+        }
         activeWebView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()

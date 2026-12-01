@@ -58,5 +58,6 @@ data class PortalSettings(
     val downloadAlerts: Boolean = true,
     val captchaAttemptLimit: Int = 30,
     val portalPlusActive: Boolean = true,
-    val moduleToggles: Map<String, Boolean> = AppPreferences.PORTAL_PLUS_MODULES.associateWith { true }
+    val moduleToggles: Map<String, Boolean> = AppPreferences.PORTAL_PLUS_MODULES.associateWith { true },
+    val registrationHelperEnabled: Boolean = false
 )
