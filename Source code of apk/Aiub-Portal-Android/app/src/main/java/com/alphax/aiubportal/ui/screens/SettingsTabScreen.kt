@@ -284,7 +284,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             ToggleOptionRow(
                                 "Registration Helper",
-                                "Follow preferred sections and per-course cooldowns. It will never submit registration or payment.",
+                                "Open Registration from the dashboard, load course sections in parallel, and follow each course’s cooldown. Final submission and payment stay manual.",
                                 settings.registrationHelperEnabled
                             ) { enabled ->
                                 haptics.tick()
@@ -358,7 +358,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                             Column(Modifier.weight(1f)) {
                                 Text("About", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "App info, version 1.0.1 & developer details",
+                                    "App info, version 1.0.2 & developer details",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -439,7 +439,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
         AlertDialog(
             onDismissRequest = { aboutDialog = false },
             icon = { Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp)) },
-            title = { Text("Aiub Portal · v1.0.1") },
+            title = { Text("Aiub Portal · v1.0.2") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -448,7 +448,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     HorizontalDivider()
-                    Text("Version: 1.0.1 (Build 2)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Version: 1.0.2 (Build 3)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                     Text("Developed by Alpha.X", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     Row(
                         Modifier
