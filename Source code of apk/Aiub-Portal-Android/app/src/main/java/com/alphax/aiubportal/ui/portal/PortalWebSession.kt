@@ -227,6 +227,7 @@ object PortalWebSession {
     private var registrationHelperTransientErrors = 0
     private var registrationHelperPendingRunnable: Runnable? = null
     private val registrationHelperFinished = LinkedHashMap<String, String>()
+    private val registrationHelperFinishReasons = LinkedHashMap<String, String>()
     private val registrationHelperLoadTimes = LinkedHashMap<String, Long>()
     private val registrationHelperSelectionAttempts = LinkedHashMap<String, Pair<String, Long>>()
     private val registrationHelperCooldownObservedAt = LinkedHashMap<String, Long>()
@@ -330,6 +331,7 @@ object PortalWebSession {
         registrationHelperPlan = config.courses
         registrationHelperTransientErrors = 0
         registrationHelperFinished.clear()
+        registrationHelperFinishReasons.clear()
         registrationHelperLoadTimes.clear()
         registrationHelperSelectionAttempts.clear()
         registrationHelperCooldownObservedAt.clear()
@@ -442,6 +444,9 @@ object PortalWebSession {
                     updateRegistrationHelperStatus("Waiting for the Registration course list…")
                     scheduleRegistrationHelperTick(1_000L)
                 }
+                "login" -> stopRegistrationHelperInternal(
+                    "The portal sign-in page is open. Sign in manually, then tap Start again; no registration action was taken."
+                )
                 "other-registration" -> {
                     stopRegistrationHelperInternal("This Registration page is not supported. No further action was taken.")
                 }
@@ -521,9 +526,8 @@ object PortalWebSession {
                 registrationHelperNextPollAt = now + 500L
                 scheduleRegistrationHelperTick(500L)
             } else {
-                updateRegistrationHelperStatus("Next is not available yet. Refreshing this page and checking again in 5 seconds…")
+                updateRegistrationHelperStatus("Next is not available yet. Checking this page again in 5 seconds…")
                 registrationHelperNextPollAt = now + 5_000L
-                webView.reload()
                 scheduleRegistrationHelperTick(5_000L)
             }
             return
@@ -620,7 +624,11 @@ object PortalWebSession {
             val item = completed.optJSONObject(index) ?: continue
             val course = item.optString("course").trim().uppercase(Locale.ROOT)
             val outcome = item.optString("outcome").ifBlank { "skipped" }
-            if (course.isNotBlank()) registrationHelperFinished[course] = outcome
+            val reason = item.optString("reason").trim()
+            if (course.isNotBlank()) {
+                registrationHelperFinished[course] = outcome
+                if (reason.isNotBlank()) registrationHelperFinishReasons[course] = reason
+            }
         }
 
         val selections = result.optJSONArray("selections") ?: JSONArray()
@@ -712,10 +720,25 @@ object PortalWebSession {
     }
 
     private fun finishRegistrationHelperRun() {
-        val selected = registrationHelperFinished.values.count { it == "selected" }
-        val skipped = registrationHelperFinished.values.count { it == "skipped" }
-        val summary = "Finished. $selected complete; $skipped skipped. Review the portal before submitting registration."
+        val selectedCourses = registrationHelperFinished.filterValues { it == "selected" }.keys.toList()
+        val skippedCourses = registrationHelperFinished.filterValues { it == "skipped" }.keys.toList()
+        val selected = selectedCourses.size
+        val skipped = skippedCourses.size
+        val selectedDetail = selectedCourses.take(1).joinToString { course ->
+            "$course: ${registrationHelperFinishReasons[course].orEmpty().take(180)}"
+        }
+        val skippedDetail = skippedCourses.take(1).joinToString { course ->
+            "$course: ${registrationHelperFinishReasons[course].orEmpty().ifBlank { "No safe match was found." }.take(180)}"
+        }
+        val details = listOf(selectedDetail, skippedDetail).filter { it.isNotBlank() }.joinToString(" | ")
+        val additional = if (skippedCourses.size > 1) " (+${skippedCourses.size - 1} more skipped)" else ""
+        val summary = buildString {
+            append("Finished. $selected selected; $skipped skipped.")
+            if (details.isNotBlank()) append(" $details$additional.")
+            append(" Review the portal; final confirmation and payment stay manual.")
+        }
         stopRegistrationHelperInternal(summary)
+        if (skipped > 0 && skippedDetail.isNotBlank()) onShowToast?.invoke("Skipped course(s): $skippedDetail$additional")
     }
 
     private fun updateRegistrationHelperStatus(status: String) {

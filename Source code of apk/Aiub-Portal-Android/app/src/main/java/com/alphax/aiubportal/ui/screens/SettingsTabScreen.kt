@@ -358,7 +358,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                             Column(Modifier.weight(1f)) {
                                 Text("About", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "App info, version 1.0.2 & developer details",
+                                    "App info, version 1.0.3 & developer details",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -439,7 +439,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
         AlertDialog(
             onDismissRequest = { aboutDialog = false },
             icon = { Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp)) },
-            title = { Text("Aiub Portal · v1.0.2") },
+            title = { Text("Aiub Portal · v1.0.3") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -448,7 +448,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     HorizontalDivider()
-                    Text("Version: 1.0.2 (Build 3)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Version: 1.0.3 (Build 4)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                     Text("Developed by Alpha.X", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     Row(
                         Modifier
