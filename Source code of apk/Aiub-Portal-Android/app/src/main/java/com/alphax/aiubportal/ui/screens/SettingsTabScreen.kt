@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -49,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.alphax.aiubportal.core.registration.RegistrationHelperConfigParser
 import com.alphax.aiubportal.ui.PortalViewModel
@@ -358,7 +362,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                             Column(Modifier.weight(1f)) {
                                 Text("About", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "App info, version 1.0.4 & developer details",
+                                    "App info, version 1.0.5 & developer details",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -386,19 +390,36 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedTextField(
-                        value = helperEditorText,
-                        onValueChange = {
-                            helperEditorText = it
-                            helperEditorError = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Course plan JSON") },
-                        placeholder = { Text("Paste JSON with a version and courses array") },
-                        minLines = 8,
-                        maxLines = 12,
-                        isError = helperEditorError != null
-                    )
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = helperEditorText,
+                            onValueChange = {
+                                helperEditorText = it
+                                helperEditorError = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Course plan JSON") },
+                            placeholder = { Text("Paste JSON with a version and courses array") },
+                            minLines = 8,
+                            maxLines = 12,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                            isError = helperEditorError != null
+                        )
+                        IconButton(
+                            onClick = {
+                                helperEditorText = ""
+                                helperEditorError = null
+                            },
+                            enabled = helperEditorText.isNotEmpty(),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp).size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Clear course plan JSON",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     if (helperEditorError != null) {
                         Text(
                             helperEditorError.orEmpty(),
@@ -439,7 +460,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
         AlertDialog(
             onDismissRequest = { aboutDialog = false },
             icon = { Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp)) },
-            title = { Text("Aiub Portal · v1.0.4") },
+            title = { Text("Aiub Portal · v1.0.5") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -448,7 +469,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     HorizontalDivider()
-                    Text("Version: 1.0.4 (Build 5)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Version: 1.0.5 (Build 6)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                     Text("Developed by Alpha.X", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     Row(
                         Modifier

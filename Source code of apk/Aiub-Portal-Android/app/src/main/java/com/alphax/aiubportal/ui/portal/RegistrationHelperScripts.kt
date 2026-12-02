@@ -487,39 +487,35 @@ internal object RegistrationHelperScripts {
                     selections.push({course:name,section:chosen.label});
                     continue;
                   }
-                  if(sections.length>0){
-                    var preferenceReport=preferences.map(function(preference){
-                      var matches=sections.filter(function(item){return item.key===preference;});
-                      if(!matches.length)return preference+' (not listed)';
-                      var safeMatches=matches.filter(function(item){return !item.ambiguous;});
-                      if(!safeMatches.length)return preference+' (title mismatch)';
-                      if(safeMatches.some(function(item){return !item.registered&&item.input&&!item.disabled&&!item.full;}))return preference+' (available)';
-                      if(safeMatches.every(function(item){return item.full;}))return preference+' (full)';
-                      if(safeMatches.every(function(item){return item.disabled;}))return preference+' (disabled)';
-                      if(safeMatches.every(function(item){return !item.input;}))return preference+' (no visible checkbox)';
-                      return preference+' (unavailable)';
-                    }).join(', ');
-                    var portalTitles=sections.map(function(section){return section.label||section.key;}).join(', ');
-                    complete(name,'skipped','JSON preferences ['+preferenceReport+']; portal section titles ['+portalTitles+']; no safe available checkbox.');
-                    continue;
-                  }
-                  var sectionLoadComplete=model&&(model.LoadSection===true||String(model.LoadSection).toLowerCase()==='true');
-                  if(sectionLoadComplete){
-                    complete(name,'skipped','The portal has loaded this course but reports no available sections.');
-                    continue;
-                  }
-
+                  // Keep the course active: a missing/full/disabled preference may appear after its next Load Section refresh.
+                  var preferenceReport=preferences.map(function(preference){
+                    var matches=sections.filter(function(item){return item.key===preference;});
+                    if(!matches.length)return preference+' (not listed)';
+                    var safeMatches=matches.filter(function(item){return !item.ambiguous;});
+                    if(!safeMatches.length)return preference+' (title mismatch)';
+                    if(safeMatches.some(function(item){return !item.registered&&item.input&&!item.disabled&&!item.full;}))return preference+' (available)';
+                    if(safeMatches.every(function(item){return item.full;}))return preference+' (full)';
+                    if(safeMatches.every(function(item){return item.disabled;}))return preference+' (disabled)';
+                    if(safeMatches.every(function(item){return !item.input;}))return preference+' (no visible checkbox)';
+                    return preference+' (unavailable)';
+                  }).join(', ');
+                  var unavailableSummary=sections.length?'No preferred section available: '+preferenceReport:'No section rows are available yet.';
                   var cooldown=cooldownRemaining(row,model,name,now,runtime);
-                  if(cooldown.observe){cooldownObservations.push({course:name});continue;}
+                  if(cooldown.observe){cooldownObservations.push({course:name,message:unavailableSummary});continue;}
                   if(cooldown.remaining>0){
-                    waiting.push({course:name,type:'cooldown',remainingMs:cooldown.remaining,message:'No preferred section is selectable yet; waiting for this course’s Load Section cooldown.'});
+                    waiting.push({course:name,type:'cooldown',remainingMs:cooldown.remaining,
+                      message:unavailableSummary+' Waiting for this course’s Load Section cooldown before checking again.'});
                     continue;
                   }
                   var loadButton=Array.from(row.querySelectorAll('a[ng-click],button[ng-click]')).find(function(el){
                     var action=String(el.getAttribute('ng-click')||'');
                     return action.indexOf('LoadSections')>=0&&norm(textOf(el))==='LOAD SECTION'&&visible(el)&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';
                   });
-                  if(!loadButton){errors.push({course:name,message:'The matching course row has no active Load Section control.'});continue;}
+                  if(!loadButton){
+                    waiting.push({course:name,type:'sections',remainingMs:1_000,
+                      message:'Waiting for this course’s Load Section control; the helper will keep checking.'});
+                    continue;
+                  }
                   loadButton.click();
                   loads.push({course:name});
                 }

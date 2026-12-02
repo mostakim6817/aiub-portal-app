@@ -1,0 +1,10 @@
+{
+  "name": "aiub-registration-helper-smoke",
+  "private": true,
+  "scripts": {
+    "test": "node registration-helper-smoke.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

@@ -216,6 +216,7 @@ object PortalWebSession {
     private val registrationHelperHandler = Handler(Looper.getMainLooper())
     private var registrationHelperGeneration = 0L
     private var registrationHelperTickInFlight = false
+    private var registrationHelperScrollPauseUntil = 0L
     private var registrationHelperHomeClicked = false
     private var registrationHelperHomeClickAt = 0L
     private var registrationHelperNextClicked = false
@@ -321,6 +322,7 @@ object PortalWebSession {
         registrationHelperHandler.removeCallbacksAndMessages(null)
         registrationHelperGeneration++
         registrationHelperTickInFlight = false
+        registrationHelperScrollPauseUntil = 0L
         registrationHelperHomeClicked = false
         registrationHelperHomeClickAt = 0L
         registrationHelperNextClicked = false
@@ -367,6 +369,7 @@ object PortalWebSession {
         registrationHelperHandler.removeCallbacksAndMessages(null)
         registrationHelperPendingRunnable = null
         registrationHelperTickInFlight = false
+        registrationHelperScrollPauseUntil = 0L
         if (wasRunning) {
             swipeRefreshLocked = registrationHelperPreviousRefreshLock
             pullToRefresh?.isRefreshing = false
@@ -397,6 +400,11 @@ object PortalWebSession {
 
     private fun tickRegistrationHelper(generation: Long) {
         if (!registrationHelperState.value.running || registrationHelperTickInFlight) return
+        val scrollPauseRemaining = registrationHelperScrollPauseUntil - System.currentTimeMillis()
+        if (scrollPauseRemaining > 0L) {
+            scheduleRegistrationHelperTick(scrollPauseRemaining.coerceAtMost(250L).coerceAtLeast(16L))
+            return
+        }
         val webView = activeWebView
         if (webView == null) {
             stopRegistrationHelperInternal("Portal page closed. Start again after opening Registration.")
@@ -700,10 +708,10 @@ object PortalWebSession {
         updateRegistrationHelperStatus(status)
 
         val delayMillis = when {
-            loadedNow > 0 || selectedNow > 0 -> 300L
+            loadedNow > 0 || selectedNow > 0 -> 240L
             sectionWaits > 0 || confirmationWaits.isNotEmpty() -> 500L
+            cooldownWaits.isNotEmpty() -> (firstCooldown - 300L).coerceAtLeast(200L)
             errors.length() > 0 -> 600L
-            cooldownWaits.isNotEmpty() -> firstCooldown.coerceAtMost(1_000L).coerceAtLeast(250L)
             else -> 500L
         }
         scheduleRegistrationHelperTick(delayMillis)
@@ -1399,6 +1407,8 @@ object PortalWebSession {
             val now = System.currentTimeMillis()
             val delta = scrollY - oldScrollY
             if (registrationHelperState.value.running) {
+                // Keep DOM work off the UI thread while the user is actively scrolling.
+                registrationHelperScrollPauseUntil = now + 280L
                 if (!topBarVisible.value) {
                     topBarVisible.value = true
                     lastBarAnimMillis = now
