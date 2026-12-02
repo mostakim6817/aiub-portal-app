@@ -19,7 +19,6 @@ function extractKotlinRawString(marker){
 }
 const template=extractKotlinRawString('val template = """');
 const surveyScript=extractKotlinRawString('val SURVEY_PAGE = """');
-const clickNextScript=extractKotlinRawString('val CLICK_NEXT_ONCE = """');
 function visibleSetup(d){
   Object.defineProperty(d.window.HTMLElement.prototype,'offsetWidth',{configurable:true,get(){return 100;}});
   Object.defineProperty(d.window.HTMLElement.prototype,'offsetHeight',{configurable:true,get(){return 24;}});
@@ -175,21 +174,63 @@ const sections=()=>baseSections.map(s=>({...s}));
 {
  const login=new JSDOM('<form id="loginForm"><input name="UserName"></form>',{url:'https://portal.aiub.edu/',runScripts:'dangerously'});
  assert.equal(JSON.parse(login.window.eval(surveyScript)).page,'login');
- const nextPage=new JSDOM('<button>Next</button>',{url:'https://portal.aiub.edu/Student/Registration/Start',runScripts:'dangerously'});
- visibleSetup(nextPage);
- let nextClicks=0;
- nextPage.window.document.querySelector('button').addEventListener('click',()=>nextClicks++);
- assert.equal(JSON.parse(nextPage.window.eval(clickNextScript)).clicked,true);
- assert.equal(nextClicks,1,'the helper advances the first page once when Next is available');
 }
 {
- const noNext=new JSDOM('<div>Waiting</div>',{url:'https://portal.aiub.edu/Student/Registration/Start' ,runScripts:'dangerously'});
- assert.deepEqual(JSON.parse(noNext.window.eval(surveyScript)).next,false);
+ const selectPage=new JSDOM('<div>Loading Registration...</div>',{url:'https://portal.aiub.edu/Student/Registration/Select2',runScripts:'dangerously'});
+ visibleSetup(selectPage);
+ const waiting=JSON.parse(selectPage.window.eval(surveyScript));
+ assert.equal(waiting.page,'loading');
+ assert.equal(waiting.timer,null);
+ assert.equal(waiting.refreshProtected,false);
+}
+{
+ const timerPage=new JSDOM('<div class="alert-info">Your registration will start within 44 seconds. Please do not refresh this page otherwise you will have to wait for another 60 seconds.</div>',{url:'https://portal.aiub.edu/Student/Registration/Select2',runScripts:'dangerously'});
+ visibleSetup(timerPage);
+ const waiting=JSON.parse(timerPage.window.eval(surveyScript));
+ assert.equal(waiting.page,'loading');
+ assert.equal(waiting.timer,44,'the displayed server countdown is detected even before the Angular course controller appears');
+ assert.equal(waiting.refreshProtected,true,'a visible do-not-refresh banner protects the countdown');
+ const staleScope=new JSDOM('<div ng-controller="Registration2Controller"><div class="alert-info">Your registration will start within 44 seconds.</div></div>',{url:'https://portal.aiub.edu/Student/Registration/Select2',runScripts:'dangerously'});
+ visibleSetup(staleScope);
+ staleScope.window.angular={element:()=>({scope:()=>({Timer:0})})};
+ const staleState=JSON.parse(staleScope.window.eval(surveyScript));
+ assert.equal(staleState.timer,44,'visible server countdown takes precedence over a stale zero in an Angular scope');
+ const config=JSON.stringify({version:1,courses:[{name:'A COURSE',sections:['A']}]});
+ const runtime=JSON.stringify({finished:{},loadTimes:{},selectionAttempts:{},cooldownObservedAt:{}});
+ const processResult=JSON.parse(staleScope.window.eval(template.replace('__CONFIG__',JSON.stringify(config)).replace('__RUNTIME__',JSON.stringify(runtime))));
+ assert.equal(processResult.kind,'waiting-timer','course processing also honors the visible server countdown');
+ assert.equal(processResult.timer,44);
+ const unparsedTimer=new JSDOM('<div role="status">Please do not refresh this page or you will have to wait another 60 seconds.</div>',{url:'https://portal.aiub.edu/Student/Registration/Select2',runScripts:'dangerously'});
+ visibleSetup(unparsedTimer);
+ const protectedState=JSON.parse(unparsedTimer.window.eval(surveyScript));
+ assert.equal(protectedState.timer,null);
+ assert.equal(protectedState.refreshProtected,true,'even a countdown warning without a parsed number prevents a destructive refresh');
+}
+{
+ const notSlot=new JSDOM('<div class="alert-warning">Today is not your slot</div><button>Next</button>',{url:'https://portal.aiub.edu/Student/Registration/Start',runScripts:'dangerously'});
+ visibleSetup(notSlot);
+ const state=JSON.parse(notSlot.window.eval(surveyScript));
+ assert.equal(state.page,'first');
+ assert.equal(state.notSlot,true,'slot-warning text is reported for status only');
+ assert.equal(state.refreshProtected,false,'a not-slot page remains eligible for the scheduled direct-link retry');
  const session=sessionSource;
- const branch=session.slice(session.indexOf('private fun handleRegistrationFirstPage'),session.indexOf('private fun runRegistrationHelperCourseTick'));
- const missingNext=branch.slice(branch.indexOf('if (!nextVisible)'),branch.indexOf('registrationHelperNextClicked = true'));
- assert.match(missingNext,/scheduleRegistrationHelperTick\(5_000L\)/);
- assert.doesNotMatch(missingNext,/\.reload\(\)/,'must poll without refreshing while Next is absent');
+ const startBlock=session.slice(session.indexOf('fun startRegistrationHelper()'),session.indexOf('fun stopRegistrationHelper()'));
+ assert.match(session,/REGISTRATION_SELECT2_URL = "https:\/\/portal\.aiub\.edu\/Student\/Registration\/Select2"/,'the retry target is the exact official Select2 route');
+ assert.match(startBlock,/REGISTRATION_SELECT2_URL/,'Start opens the exact Select2 route directly');
+ assert.match(startBlock,/webView\.loadUrl\(REGISTRATION_SELECT2_URL\)/,'Start navigates without clicking Registration or Next');
+ assert.doesNotMatch(startBlock,/CLICK_REGISTRATION|CLICK_NEXT/,'the direct route skips both navigation clicks');
+ const retryStart=session.indexOf('private fun retryRegistrationSelect2IfNeeded');
+ const retryEnd=session.indexOf('private fun runRegistrationHelperCourseTick',retryStart);
+ const retryBlock=session.slice(retryStart,retryEnd);
+ assert.match(retryBlock,/REGISTRATION_SELECT2_RETRY_INTERVAL_MS\s*-\s*elapsed/,'direct-link attempts are rate-limited to the five-second interval');
+ assert.match(retryBlock,/webView\.loadUrl\(REGISTRATION_SELECT2_URL\)/,'redirects and missing timers retry the exact official link');
+ assert.match(retryBlock,/isAiubPortalUrl\(currentUrl\)/,'automatic retries stay on the official AIUB portal host');
+ const timerStart=session.indexOf('private fun handleRegistrationTimerObservation');
+ const timerEnd=session.indexOf('private fun retryRegistrationSelect2IfNeeded',timerStart);
+ const timerBlock=session.slice(timerStart,timerEnd);
+ assert.match(timerBlock,/registrationHelperDirectRetryEnabled = false/,'a detected countdown disables direct-link retries');
+ assert.match(timerBlock,/if \(refreshProtected\)/,'the visible portal warning protects the page from refresh');
+ assert.match(timerBlock,/do not refresh/,'the timer status warns the user to keep the page open');
 }
 {
  function runDialog(message){
@@ -253,4 +294,4 @@ const sections=()=>baseSections.map(s=>({...s}));
  assert.match(session,/scrollPauseRemaining > 0L/,'scheduled helper ticks yield to the scroll pause');
 }
 
-console.log('Registration helper DOM smoke passed: ordered/duplicate section selection, persistent cooldown retries, manual Stop cancellation, scroll yielding, safe selection protection, parallel courses, portal dialog handling, no final submit, and no-refresh Next polling.');
+console.log('Registration helper DOM smoke passed: ordered/duplicate section selection, direct Select2 entry, five-second retries until the countdown appears, countdown refresh protection, persistent course cooldown retries, manual Stop cancellation, scroll yielding, safe selection protection, parallel courses, portal dialog handling, and no final submit.');

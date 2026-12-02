@@ -175,6 +175,8 @@ object PortalWebSession {
 
     const val DARK_SURFACE_HEX = 0xFF0E131B.toInt()
     private const val PLUS_ASSET_ROUTE = "/__aiub_plus_assets__/"
+    private const val REGISTRATION_SELECT2_URL = "https://portal.aiub.edu/Student/Registration/Select2"
+    private const val REGISTRATION_SELECT2_RETRY_INTERVAL_MS = 5_000L
 
     private lateinit var appContext: Context
 
@@ -217,11 +219,8 @@ object PortalWebSession {
     private var registrationHelperGeneration = 0L
     private var registrationHelperTickInFlight = false
     private var registrationHelperScrollPauseUntil = 0L
-    private var registrationHelperHomeClicked = false
-    private var registrationHelperHomeClickAt = 0L
-    private var registrationHelperNextClicked = false
-    private var registrationHelperStartedOnCourseList = false
-    private var registrationHelperNextPollAt = 0L
+    private var registrationHelperDirectRetryEnabled = false
+    private var registrationHelperDirectAttemptAt = 0L
     private var registrationHelperPreviousRefreshLock = false
     private var registrationHelperConfigJson = ""
     private var registrationHelperPlan: List<RegistrationHelperCourse> = emptyList()
@@ -307,7 +306,7 @@ object PortalWebSession {
 
         val webView = activeWebView
         val pageUrl = webView?.url?.takeIf { it.isNotBlank() } ?: activeUrl.value
-        if (webView == null || !isSupportedRegistrationUrl(pageUrl)) {
+        if (webView == null || !isAiubPortalUrl(pageUrl) || !isSupportedRegistrationUrl(pageUrl)) {
             val message = "Open the AIUB dashboard or Registration page, then tap Start."
             registrationHelperState.value = registrationHelperState.value.copy(
                 enabled = true,
@@ -323,11 +322,9 @@ object PortalWebSession {
         registrationHelperGeneration++
         registrationHelperTickInFlight = false
         registrationHelperScrollPauseUntil = 0L
-        registrationHelperHomeClicked = false
-        registrationHelperHomeClickAt = 0L
-        registrationHelperNextClicked = false
-        registrationHelperStartedOnCourseList = isCourseListUrl(pageUrl)
-        registrationHelperNextPollAt = 0L
+        registrationHelperDirectRetryEnabled = true
+        registrationHelperDirectAttemptAt = System.currentTimeMillis()
+        val startOnCourseList = isCourseListUrl(pageUrl)
         registrationHelperPreviousRefreshLock = swipeRefreshLocked
         registrationHelperConfigJson = config.canonicalJson
         registrationHelperPlan = config.courses
@@ -342,10 +339,13 @@ object PortalWebSession {
         registrationHelperState.value = RegistrationHelperExecutionState(
             enabled = true,
             running = true,
-            status = if (isHomeDashboardUrl(pageUrl)) "Starting from the AIUB dashboard…" else "Checking the Registration page…",
+            status = if (startOnCourseList) "Checking the Registration waiting panel…" else "Opening the Registration course page directly…",
             progress = "0 / ${config.courseCount} courses"
         )
-        scheduleRegistrationHelperTick(0L)
+        if (!startOnCourseList) {
+            webView.loadUrl(REGISTRATION_SELECT2_URL)
+        }
+        scheduleRegistrationHelperTick(250L)
     }
 
     fun stopRegistrationHelper() {
@@ -370,6 +370,8 @@ object PortalWebSession {
         registrationHelperPendingRunnable = null
         registrationHelperTickInFlight = false
         registrationHelperScrollPauseUntil = 0L
+        registrationHelperDirectRetryEnabled = false
+        registrationHelperDirectAttemptAt = 0L
         if (wasRunning) {
             swipeRefreshLocked = registrationHelperPreviousRefreshLock
             pullToRefresh?.isRefreshing = false
@@ -424,7 +426,9 @@ object PortalWebSession {
             val survey = decodeHelperResult(raw)
             if (survey == null) {
                 registrationHelperTransientErrors++
-                if (registrationHelperTransientErrors >= 5) {
+                if (registrationHelperDirectRetryEnabled) {
+                    retryRegistrationSelect2IfNeeded("Could not read the Registration page yet.", generation)
+                } else if (registrationHelperTransientErrors >= 5) {
                     stopRegistrationHelperInternal("Could not read the portal page safely. Check the page and tap Start again.")
                 } else {
                     scheduleRegistrationHelperTick(1_000L)
@@ -433,134 +437,127 @@ object PortalWebSession {
             }
             registrationHelperTransientErrors = 0
 
+            val timer = if (survey.has("timer") && !survey.isNull("timer")) {
+                survey.optDouble("timer", Double.NaN).takeIf { it.isFinite() }
+            } else null
+            val refreshProtected = survey.optBoolean("refreshProtected")
             when (survey.optString("page")) {
-                "dashboard" -> handleRegistrationDashboard(survey.optBoolean("registrationLink"), generation)
-                "list" -> {
-                    val timer = if (survey.isNull("timer")) null else survey.optDouble("timer", Double.NaN)
-                    if (timer == null || !timer.isFinite()) {
-                        updateRegistrationHelperStatus("Waiting for the portal countdown…")
-                        scheduleRegistrationHelperTick(500L)
-                    } else if (timer > 0.0) {
-                        updateRegistrationHelperStatus("Portal countdown: ${timer.toInt()}s. Keep this page open; do not refresh.")
-                        scheduleRegistrationHelperTick(if (timer <= 1.0) 150L else 1_000L)
+                "dashboard" -> {
+                    if (registrationHelperDirectRetryEnabled) {
+                        retryRegistrationSelect2IfNeeded("The portal is still showing its home page.", generation)
                     } else {
-                        runRegistrationHelperCourseTick(generation)
+                        stopRegistrationHelperInternal("The portal left the Registration page. No further action was taken.")
                     }
                 }
-                "first" -> handleRegistrationFirstPage(survey.optBoolean("next"), generation)
-                "loading" -> {
-                    updateRegistrationHelperStatus("Waiting for the Registration course list…")
-                    scheduleRegistrationHelperTick(1_000L)
+                "list" -> handleRegistrationTimerObservation(timer, refreshProtected, true, generation)
+                "loading" -> handleRegistrationTimerObservation(timer, refreshProtected, false, generation)
+                "first" -> {
+                    if (registrationHelperDirectRetryEnabled) {
+                        val message = if (survey.optBoolean("notSlot")) {
+                            "The portal has not opened your Registration slot yet."
+                        } else {
+                            "The Select2 course page has not opened yet."
+                        }
+                        retryRegistrationSelect2IfNeeded(message, generation)
+                    } else {
+                        stopRegistrationHelperInternal("The portal returned to Registration Start. No action was repeated.")
+                    }
+                }
+                "other-registration" -> {
+                    if (registrationHelperDirectRetryEnabled) {
+                        retryRegistrationSelect2IfNeeded("The portal redirected away from the course page.", generation)
+                    } else {
+                        stopRegistrationHelperInternal("The Registration page changed unexpectedly. No further action was taken.")
+                    }
                 }
                 "login" -> stopRegistrationHelperInternal(
                     "The portal sign-in page is open. Sign in manually, then tap Start again; no registration action was taken."
                 )
-                "other-registration" -> {
-                    stopRegistrationHelperInternal("This Registration page is not supported. No further action was taken.")
-                }
                 else -> {
                     val currentUrl = activeWebView?.url.orEmpty().ifBlank { requestedUrl }
-                    stopRegistrationHelperInternal(
-                        if (currentUrl.isNotBlank() && !isSupportedRegistrationUrl(currentUrl)) {
-                            "Stopped because the portal left Registration. No final confirmation was submitted."
-                        } else {
-                            "Registration page not detected. Open the Registration page and tap Start again."
-                        }
-                    )
+                    if (registrationHelperDirectRetryEnabled && isAiubPortalUrl(currentUrl)) {
+                        retryRegistrationSelect2IfNeeded("Waiting for the Registration course page.", generation)
+                    } else {
+                        stopRegistrationHelperInternal(
+                            if (currentUrl.isNotBlank() && !isSupportedRegistrationUrl(currentUrl)) {
+                                "Stopped because the portal left Registration. No final confirmation was submitted."
+                            } else {
+                                "Registration page not detected. Open the Registration page and tap Start again."
+                            }
+                        )
+                    }
                 }
             }
         }
     }
 
-    private fun handleRegistrationDashboard(registrationLinkVisible: Boolean, generation: Long) {
-        if (registrationHelperHomeClicked) {
-            if (System.currentTimeMillis() - registrationHelperHomeClickAt >= 30_000L) {
-                stopRegistrationHelperInternal("The Registration page did not open. Check the portal, then tap Start again.")
+    private fun handleRegistrationTimerObservation(
+        timer: Double?,
+        refreshProtected: Boolean,
+        courseListReady: Boolean,
+        generation: Long
+    ) {
+        if (timer != null && timer.isFinite()) {
+            // The portal countdown is now visible; never reload this page and reset its server timer.
+            registrationHelperDirectRetryEnabled = false
+            if (timer > 0.0) {
+                updateRegistrationHelperStatus("Portal countdown: ${timer.toInt()}s. Keep this page open; do not refresh.")
+                scheduleRegistrationHelperTick(if (timer <= 1.0) 150L else 1_000L)
+            } else if (courseListReady) {
+                runRegistrationHelperCourseTick(generation)
             } else {
-                updateRegistrationHelperStatus("Opening Registration…")
-                scheduleRegistrationHelperTick(500L)
+                updateRegistrationHelperStatus("Countdown finished. Waiting for the course list to finish loading…")
+                scheduleRegistrationHelperTick(350L)
             }
-            return
-        }
-        if (!registrationLinkVisible) {
-            updateRegistrationHelperStatus("Waiting for the Go to Registration button on the dashboard…")
-            scheduleRegistrationHelperTick(1_000L)
             return
         }
 
-        val webView = activeWebView ?: run {
-            stopRegistrationHelperInternal("Portal page closed before Registration could be opened.")
+        if (refreshProtected) {
+            // Even when the number cannot yet be parsed, honor the portal's explicit do-not-refresh warning.
+            registrationHelperDirectRetryEnabled = false
+            updateRegistrationHelperStatus("Portal countdown notice detected. Keeping this page open while checking again…")
+            scheduleRegistrationHelperTick(500L)
             return
         }
-        registrationHelperHomeClicked = true
-        registrationHelperHomeClickAt = System.currentTimeMillis()
-        updateRegistrationHelperStatus("Opening Registration from the dashboard…")
-        webView.evaluateJavascript(RegistrationHelperScripts.CLICK_REGISTRATION_ONCE) { raw ->
-            if (generation != registrationHelperGeneration || !registrationHelperState.value.running) return@evaluateJavascript
-            val clicked = decodeHelperResult(raw)?.optBoolean("clicked", false) == true
-            if (clicked) {
-                scheduleRegistrationHelperTick(250L)
-            } else {
-                registrationHelperHomeClicked = false
-                registrationHelperHomeClickAt = 0L
-                updateRegistrationHelperStatus("The Registration button changed. Looking for it again…")
-                scheduleRegistrationHelperTick(500L)
-            }
-        }
+
+        retryRegistrationSelect2IfNeeded(
+            if (courseListReady) "The waiting countdown is not visible yet." else "Waiting for the Select2 page and its countdown…",
+            generation
+        )
     }
 
-    private fun handleRegistrationFirstPage(nextVisible: Boolean, generation: Long) {
-        if (registrationHelperStartedOnCourseList) {
-            stopRegistrationHelperInternal("Stopped because the page returned to Registration start. No action was repeated.")
-            return
-        }
-        if (registrationHelperNextClicked) {
-            updateRegistrationHelperStatus("Next was activated once. Waiting for the portal course list; do not refresh.")
-            scheduleRegistrationHelperTick(1_000L)
-            return
-        }
-        val now = System.currentTimeMillis()
-        if (now < registrationHelperNextPollAt) {
-            scheduleRegistrationHelperTick(registrationHelperNextPollAt - now)
-            return
-        }
-        if (!nextVisible) {
-            val webView = activeWebView ?: run {
-                stopRegistrationHelperInternal("Portal page closed while waiting for Next.")
-                return
-            }
-            if (webView.progress < 100) {
-                updateRegistrationHelperStatus("Registration page is still loading. Checking again shortly…")
-                registrationHelperNextPollAt = now + 500L
-                scheduleRegistrationHelperTick(500L)
-            } else {
-                updateRegistrationHelperStatus("Next is not available yet. Checking this page again in 5 seconds…")
-                registrationHelperNextPollAt = now + 5_000L
-                scheduleRegistrationHelperTick(5_000L)
-            }
+    private fun retryRegistrationSelect2IfNeeded(message: String, generation: Long) {
+        if (generation != registrationHelperGeneration || !registrationHelperState.value.running) return
+        if (!registrationHelperDirectRetryEnabled) {
+            updateRegistrationHelperStatus(message)
+            scheduleRegistrationHelperTick(500L)
             return
         }
 
-        registrationHelperNextClicked = true
-        updateRegistrationHelperStatus("Next is available. Opening the course list once…")
         val webView = activeWebView ?: run {
-            stopRegistrationHelperInternal("Portal page closed before Next could be activated.")
+            stopRegistrationHelperInternal("Portal page closed. Start again after opening Registration.")
             return
         }
-        webView.evaluateJavascript(RegistrationHelperScripts.CLICK_NEXT_ONCE) { raw ->
-            if (generation != registrationHelperGeneration || !registrationHelperState.value.running) return@evaluateJavascript
-            val clicked = decodeHelperResult(raw)?.optBoolean("clicked", false) == true
-            if (clicked) {
-                registrationHelperNextPollAt = Long.MAX_VALUE
-                updateRegistrationHelperStatus("Next activated once. Waiting for the portal timer; do not refresh.")
-                scheduleRegistrationHelperTick(250L)
-            } else {
-                registrationHelperNextClicked = false
-                registrationHelperNextPollAt = System.currentTimeMillis() + 5_000L
-                updateRegistrationHelperStatus("Next changed before it could be activated. Checking again in 5 seconds…")
-                scheduleRegistrationHelperTick(5_000L)
-            }
+        val currentUrl = webView.url.orEmpty()
+        if (currentUrl.isNotBlank() && !isAiubPortalUrl(currentUrl)) {
+            stopRegistrationHelperInternal("The portal redirected outside AIUB Portal. Automatic retries stopped safely.")
+            return
         }
+
+        val now = System.currentTimeMillis()
+        val elapsed = (now - registrationHelperDirectAttemptAt).coerceAtLeast(0L)
+        val remaining = REGISTRATION_SELECT2_RETRY_INTERVAL_MS - elapsed
+        if (remaining > 0L) {
+            val seconds = (remaining + 999L) / 1_000L
+            updateRegistrationHelperStatus("$message Retrying the Select2 link in ${seconds}s…")
+            scheduleRegistrationHelperTick(remaining)
+            return
+        }
+
+        registrationHelperDirectAttemptAt = now
+        updateRegistrationHelperStatus("Retrying the official Select2 course link…")
+        webView.loadUrl(REGISTRATION_SELECT2_URL)
+        scheduleRegistrationHelperTick(500L)
     }
 
     private fun runRegistrationHelperCourseTick(generation: Long) {
@@ -785,6 +782,12 @@ object PortalWebSession {
         if (raw.isNullOrBlank() || raw == "null") return null
         val decoded = runCatching { JSONArray("[$raw]").optString(0) }.getOrNull() ?: raw
         return runCatching { JSONObject(decoded) }.getOrNull()
+    }
+
+    private fun isAiubPortalUrl(url: String): Boolean {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        return uri.scheme?.equals("https", ignoreCase = true) == true &&
+            uri.host?.equals("portal.aiub.edu", ignoreCase = true) == true
     }
 
     private fun isSupportedRegistrationUrl(url: String): Boolean {

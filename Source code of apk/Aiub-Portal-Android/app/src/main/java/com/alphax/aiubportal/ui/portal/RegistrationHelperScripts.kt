@@ -11,19 +11,29 @@ import org.json.JSONObject
  * binds `s.Registered` before calling `RegisterUnregisterSection(s)`. A per-course
  * `rc.Timer` gates another Load Section request, not selection from already-rendered
  * section rows. Repeated titles (for example B on separate ClassIDs) stay as distinct
- * rows; the first available row matching a preferred title is selected. The helper only
- * clicks those section checkboxes / Load Section links.
+ * rows; the first available row matching a preferred title is selected. The Android
+ * session loads the official Select2 route directly; these DOM scripts only click section
+ * checkboxes and per-course Load Section links, never final confirmation or payment controls.
  */
 internal object RegistrationHelperScripts {
     val SURVEY_PAGE = """
         (function(){
-          function norm(value){return String(value==null?'':value).trim().replace(/\s+/g,' ').toUpperCase();}
           function textOf(el){return String(el&&el.textContent||'').replace(/\s+/g,' ').trim();}
           function visible(el){
             if(!el)return false;
             var style=window.getComputedStyle(el);
             return style.display!=='none'&&style.visibility!=='hidden'&&Number(style.opacity||1)>0&&!!(el.offsetWidth||el.offsetHeight||el.getClientRects().length);
           }
+          function noticeText(){
+            var alerts=Array.from(document.querySelectorAll('.alert-info,.alert-warning,.alert-danger,[role="alert"],[role="status"]'))
+              .filter(visible).map(textOf).join(' ');
+            var body=String(document.body&&document.body.innerText||'').replace(/\s+/g,' ').trim();
+            return [alerts,body].filter(Boolean).join(' ');
+          }
+          function hasRefreshWarning(){
+            return /your registration will start within|please do not refresh this page|wait for another\s+\d+\s+seconds?/i.test(noticeText());
+          }
+          function isNotSlotMessage(){return /today is not your slot/i.test(noticeText());}
           function findRegistrationScope(root){
             if(!root||!window.angular)return null;
             try{
@@ -35,20 +45,22 @@ internal object RegistrationHelperScripts {
             return null;
           }
           function portalTimer(scope){
+            var scopeTimer=NaN;
             if(scope&&scope.Timer!==undefined&&scope.Timer!==null&&String(scope.Timer).trim()!==''){
-              var timer=Number(scope.Timer);
-              if(Number.isFinite(timer))return timer;
+              scopeTimer=Number(scope.Timer);
+              if(Number.isFinite(scopeTimer)&&scopeTimer>0)return scopeTimer;
             }
             var root=document.querySelector('[ng-controller*="Registration2Controller"]');
-            if(root){
-              var zeroPanel=Array.from(root.querySelectorAll('[ng-show]')).find(function(el){return String(el.getAttribute('ng-show')||'').replace(/\s+/g,'')==='Timer==0'&&visible(el);});
-              if(zeroPanel)return 0;
-            }
-            var banners=Array.from(document.querySelectorAll('.alert-info'));
+            var zeroPanel=root&&Array.from(root.querySelectorAll('[ng-show]')).find(function(el){return String(el.getAttribute('ng-show')||'').replace(/\s+/g,'')==='Timer==0'&&visible(el);});
+            var banners=Array.from(document.querySelectorAll('.alert-info,.alert-warning,.alert-danger,[role="alert"],[role="status"]')).filter(visible);
             for(var i=0;i<banners.length;i++){
               var match=/your registration will start within\s+(\d+)\s+seconds?/i.exec(textOf(banners[i]));
               if(match)return Number(match[1]);
             }
+            var bodyMatch=/your registration will start within\s+(\d+)\s+seconds?/i.exec(String(document.body&&document.body.innerText||''));
+            if(bodyMatch)return Number(bodyMatch[1]);
+            if(Number.isFinite(scopeTimer)&&scopeTimer>=0)return scopeTimer;
+            if(zeroPanel)return 0;
             return NaN;
           }
           function isHomePath(path){
@@ -57,16 +69,9 @@ internal object RegistrationHelperScripts {
           function isRegistrationStartPath(path){
             return path==='/student/registration'||path==='/student/registration/start';
           }
-          function findGoToRegistration(){
-            var controls=Array.from(document.querySelectorAll('a[href],button'));
-            return controls.find(function(el){
-              if(!visible(el)||norm(el.textContent)!=='GO TO REGISTRATION')return false;
-              if(el.tagName!=='A')return true;
-              try{return new URL(el.getAttribute('href'),window.location.href).pathname.toLowerCase().replace(/\/+$/,'')==='/student/registration/start';}
-              catch(e){return false;}
-            })||null;
-          }
           var path=String(window.location.pathname||'').toLowerCase().replace(/\/+$/,'')||'/';
+          var refreshProtected=hasRefreshWarning();
+          var notSlot=isNotSlotMessage();
           if(document.querySelector('form#loginForm,input[name="UserName"],input[name="Password"],#loginPath')){
             return JSON.stringify({page:'login',url:path});
           }
@@ -74,59 +79,26 @@ internal object RegistrationHelperScripts {
           if(root){
             var scope=findRegistrationScope(root);
             var courseRows=root.querySelectorAll('[ng-repeat*="RegisterableCourses"],.padding10');
-            if(!scope&&!courseRows.length)return JSON.stringify({page:'loading',url:path});
             var timer=portalTimer(scope);
-            return JSON.stringify({page:'list',timer:Number.isFinite(timer)?timer:null,url:path});
+            if(!scope&&!courseRows.length){
+              return JSON.stringify({page:'loading',timer:Number.isFinite(timer)?timer:null,refreshProtected:refreshProtected,notSlot:notSlot,url:path});
+            }
+            return JSON.stringify({page:'list',timer:Number.isFinite(timer)?timer:null,refreshProtected:refreshProtected,notSlot:notSlot,url:path});
           }
           if(path==='/student/registration/select2'||path.indexOf('/student/registration/select2/')===0){
-            return JSON.stringify({page:'loading',url:path});
+            var selectTimer=portalTimer(null);
+            return JSON.stringify({page:'loading',timer:Number.isFinite(selectTimer)?selectTimer:null,refreshProtected:refreshProtected,notSlot:notSlot,url:path});
           }
           if(isRegistrationStartPath(path)){
-            var next=Array.from(document.querySelectorAll('a,button')).some(function(el){return visible(el)&&norm(el.textContent)==='NEXT';});
-            return JSON.stringify({page:'first',next:next,url:path});
+            return JSON.stringify({page:'first',refreshProtected:refreshProtected,notSlot:notSlot,url:path});
           }
           if(isHomePath(path)){
-            return JSON.stringify({page:'dashboard',registrationLink:!!findGoToRegistration(),url:path});
+            return JSON.stringify({page:'dashboard',refreshProtected:refreshProtected,notSlot:notSlot,url:path});
           }
           if(path.indexOf('/student/registration')===0){
-            return JSON.stringify({page:'other-registration',url:path});
+            return JSON.stringify({page:'other-registration',refreshProtected:refreshProtected,notSlot:notSlot,url:path});
           }
-          return JSON.stringify({page:'other',url:path});
-        })()
-    """.trimIndent()
-
-    val CLICK_REGISTRATION_ONCE = """
-        (function(){
-          try{
-            var path=String(window.location.pathname||'').toLowerCase().replace(/\/+$/,'')||'/';
-            if(path!=='/student'&&path!=='/student/home'&&path.indexOf('/student/home/index')!==0)return JSON.stringify({clicked:false,reason:'not-home'});
-            var norm=function(value){return String(value==null?'':value).trim().replace(/\s+/g,' ').toUpperCase();};
-            var visible=function(el){if(!el)return false;var style=window.getComputedStyle(el);return style.display!=='none'&&style.visibility!=='hidden'&&Number(style.opacity||1)>0&&!!(el.offsetWidth||el.offsetHeight||el.getClientRects().length);};
-            var link=Array.from(document.querySelectorAll('a[href],button')).find(function(el){
-              if(!visible(el)||norm(el.textContent)!=='GO TO REGISTRATION')return false;
-              if(el.tagName!=='A')return true;
-              try{return new URL(el.getAttribute('href'),window.location.href).pathname.toLowerCase().replace(/\/+$/,'')==='/student/registration/start';}
-              catch(e){return false;}
-            });
-            if(!link)return JSON.stringify({clicked:false,reason:'not-visible'});
-            link.click();
-            return JSON.stringify({clicked:true});
-          }catch(e){return JSON.stringify({clicked:false,reason:'script-error'});}
-        })()
-    """.trimIndent()
-
-    val CLICK_NEXT_ONCE = """
-        (function(){
-          try{
-            var path=String(window.location.pathname||'').toLowerCase().replace(/\/+$/,'')||'/';
-            if((path!=='/student/registration'&&path!=='/student/registration/start')||document.querySelector('[ng-controller*="Registration2Controller"]'))return JSON.stringify({clicked:false,reason:'not-first-page'});
-            var norm=function(value){return String(value==null?'':value).trim().replace(/\s+/g,' ').toUpperCase();};
-            var visible=function(el){if(!el)return false;var style=window.getComputedStyle(el);return style.display!=='none'&&style.visibility!=='hidden'&&Number(style.opacity||1)>0&&!!(el.offsetWidth||el.offsetHeight||el.getClientRects().length);};
-            var next=Array.from(document.querySelectorAll('a,button')).find(function(el){return visible(el)&&norm(el.textContent)==='NEXT';});
-            if(!next)return JSON.stringify({clicked:false,reason:'not-visible'});
-            next.click();
-            return JSON.stringify({clicked:true});
-          }catch(e){return JSON.stringify({clicked:false,reason:'script-error'});}
+          return JSON.stringify({page:'other',refreshProtected:refreshProtected,notSlot:notSlot,url:path});
         })()
     """.trimIndent()
 
@@ -163,20 +135,22 @@ internal object RegistrationHelperScripts {
                 return null;
               }
               function portalTimer(scope){
+                var scopeTimer=NaN;
                 if(scope&&scope.Timer!==undefined&&scope.Timer!==null&&String(scope.Timer).trim()!==''){
-                  var timer=Number(scope.Timer);
-                  if(Number.isFinite(timer))return timer;
+                  scopeTimer=Number(scope.Timer);
+                  if(Number.isFinite(scopeTimer)&&scopeTimer>0)return scopeTimer;
                 }
                 var root=document.querySelector('[ng-controller*="Registration2Controller"]');
-                if(root){
-                  var zeroPanel=Array.from(root.querySelectorAll('[ng-show]')).find(function(el){return String(el.getAttribute('ng-show')||'').replace(/\s+/g,'')==='Timer==0'&&visible(el);});
-                  if(zeroPanel)return 0;
-                }
-                var banners=Array.from(document.querySelectorAll('.alert-info'));
+                var zeroPanel=root&&Array.from(root.querySelectorAll('[ng-show]')).find(function(el){return String(el.getAttribute('ng-show')||'').replace(/\s+/g,'')==='Timer==0'&&visible(el);});
+                var banners=Array.from(document.querySelectorAll('.alert-info,.alert-warning,.alert-danger,[role="alert"],[role="status"]')).filter(visible);
                 for(var i=0;i<banners.length;i++){
                   var match=/your registration will start within\s+(\d+)\s+seconds?/i.exec(textOf(banners[i]));
                   if(match)return Number(match[1]);
                 }
+                var bodyMatch=/your registration will start within\s+(\d+)\s+seconds?/i.exec(String(document.body&&document.body.innerText||''));
+                if(bodyMatch)return Number(bodyMatch[1]);
+                if(Number.isFinite(scopeTimer)&&scopeTimer>=0)return scopeTimer;
+                if(zeroPanel)return 0;
                 return NaN;
               }
               function isInfoMessage(value){
