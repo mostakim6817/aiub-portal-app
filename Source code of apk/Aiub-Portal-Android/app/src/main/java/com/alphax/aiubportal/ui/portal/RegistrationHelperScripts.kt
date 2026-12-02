@@ -332,6 +332,7 @@ internal object RegistrationHelperScripts {
                   hasTimer=true;
                   wait=Math.max(wait,Number(countdown[1])*1000);
                 }
+                // loadTimes contains only portal countdowns that were observed restarting and decreasing.
                 var lastLoad=Number((runtime.loadTimes||{})[courseName]||0);
                 if(lastLoad>0)wait=Math.max(wait,Math.max(0,60000-(now-lastLoad)));
                 var loadTime=model&&model.LoadTime;
@@ -350,6 +351,31 @@ internal object RegistrationHelperScripts {
                   wait=Math.max(wait,Math.max(0,60000-(now-observed)));
                 }
                 return {remaining:wait,observe:false};
+              }
+              function courseTimerReading(row,model){
+                var timerNode=row.querySelector('[ng-show*="rc.LoadTime"],[ng-show*="rc.Timer"]');
+                var timerText=textOf(timerNode);
+                var displayMatch=/after\s*(\d+)\s*seconds?/i.exec(timerText);
+                var modelHasTimer=!!(model&&model.Timer!==undefined&&model.Timer!==null&&String(model.Timer).trim()!=='');
+                var modelTimer=modelHasTimer?Number(model.Timer):NaN;
+                if(Number.isFinite(modelTimer)&&modelTimer>0){
+                  return {known:true,seconds:Math.floor(modelTimer)};
+                }
+                if(displayMatch){
+                  var displaySeconds=Number(displayMatch[1]);
+                  if(Number.isFinite(displaySeconds)&&displaySeconds>0)return {known:true,seconds:displaySeconds};
+                  if(Number.isFinite(displaySeconds))return {known:true,seconds:0};
+                }
+                if(Number.isFinite(modelTimer)&&modelTimer>=0){
+                  return {known:true,seconds:Math.floor(modelTimer)};
+                }
+                return {known:false,seconds:0};
+              }
+              function loadSectionButton(row){
+                return Array.from(row.querySelectorAll('a[ng-click],button[ng-click]')).find(function(el){
+                  var action=String(el.getAttribute('ng-click')||'');
+                  return action.indexOf('LoadSections')>=0&&norm(textOf(el))==='LOAD SECTION'&&visible(el)&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';
+                })||null;
               }
               try{
                 var config=JSON.parse(__CONFIG__);
@@ -375,10 +401,18 @@ internal object RegistrationHelperScripts {
 
                 var finished=runtime.finished||{};
                 var attempts=runtime.selectionAttempts||{};
+                var loadAttemptTimes=runtime.loadAttempts||{};
+                var previousLoadTimerObservations=runtime.loadTimerObservations||{};
                 var now=Date.now();
+                var LOAD_CONFIRMATION_WINDOW_MS=3000;
+                var LOAD_RETRY_NOTICE_AFTER_MS=2000;
+                var MIN_LOAD_RESET_SECONDS=50; // Allow a 10-second portal/network delay while still requiring a near-60 reset.
                 var completed=[];
                 var selections=[];
                 var loads=[];
+                var confirmedLoads=[];
+                var loadTimerObservationUpdates=[];
+                var clearLoadTimerObservations=[];
                 var cooldownObservations=[];
                 var waiting=[];
                 var errors=[];
@@ -444,7 +478,59 @@ internal object RegistrationHelperScripts {
                     continue;
                   }
 
-                  // Existing section checkboxes remain selectable while this course's Load Section cooldown runs.
+                  var loadAttemptAt=Number(loadAttemptTimes[name]||0);
+                  if(loadAttemptAt>0){
+                    var loadAttemptAge=Math.max(0,now-loadAttemptAt);
+                    var timerReading=courseTimerReading(row,model);
+                    var priorTimerObservation=previousLoadTimerObservations[name]||null;
+                    var priorSeconds=Number(priorTimerObservation&&priorTimerObservation.seconds);
+                    var priorAt=Number(priorTimerObservation&&priorTimerObservation.at);
+                    var priorIsNearReset=Number.isFinite(priorSeconds)&&priorSeconds>=MIN_LOAD_RESET_SECONDS&&priorSeconds<=60&&Number.isFinite(priorAt)&&priorAt>0;
+                    var currentIsValid=timerReading.known&&Number.isFinite(timerReading.seconds)&&timerReading.seconds>=0&&timerReading.seconds<=60;
+                    if(currentIsValid&&priorIsNearReset&&timerReading.seconds>0&&timerReading.seconds<priorSeconds&&now>priorAt){
+                      var confirmedRemainingMs=timerReading.seconds*1000;
+                      confirmedLoads.push({course:name,remainingMs:confirmedRemainingMs});
+                      clearLoadTimerObservations.push(name);
+                      waiting.push({course:name,type:'cooldown',remainingMs:confirmedRemainingMs,
+                        message:'The portal confirmed this course’s Load Section countdown. Waiting for it to finish before continuing.'});
+                      continue;
+                    }
+                    if(currentIsValid&&timerReading.seconds>=MIN_LOAD_RESET_SECONDS){
+                      if(!priorIsNearReset||timerReading.seconds>priorSeconds||now-priorAt>LOAD_CONFIRMATION_WINDOW_MS){
+                        loadTimerObservationUpdates.push({course:name,seconds:timerReading.seconds,at:now});
+                      }
+                    }else{
+                      clearLoadTimerObservations.push(name);
+                    }
+                    if(loadAttemptAge<LOAD_CONFIRMATION_WINDOW_MS){
+                      var verifyRemaining=Math.max(0,LOAD_CONFIRMATION_WINDOW_MS-loadAttemptAge);
+                      var loadWaitType=loadAttemptAge>=LOAD_RETRY_NOTICE_AFTER_MS?'load-retry':'load-confirmation';
+                      waiting.push({course:name,type:loadWaitType,remainingMs:verifyRemaining,
+                        message:'Checking whether the portal’s per-course Load Section countdown restarted near 60 seconds and is decreasing.'});
+                      continue;
+                    }
+                    clearLoadTimerObservations.push(name);
+                    var retryButton=loadSectionButton(row);
+                    if(!retryButton){
+                      waiting.push({course:name,type:'sections',remainingMs:1_000,
+                        message:'Waiting for this course’s Load Section control before retrying.'});
+                      continue;
+                    }
+                    retryButton.click();
+                    loads.push({course:name,retry:true});
+                    continue;
+                  }
+
+                  // After this helper confirms a timer reset, do not continue the course until that portal timer ends.
+                  if(Number((runtime.loadTimes||{})[name]||0)>0){
+                    var confirmedCooldown=cooldownRemaining(row,model,name,now,runtime);
+                    if(confirmedCooldown.remaining>0){
+                      waiting.push({course:name,type:'cooldown',remainingMs:confirmedCooldown.remaining,
+                        message:'The portal countdown restarted and is decreasing. Waiting for it to finish before continuing.'});
+                      continue;
+                    }
+                  }
+
                   var chosen=null;
                   for(var preferenceIndex=0;preferenceIndex<preferences.length;preferenceIndex++){
                     var preference=preferences[preferenceIndex];
@@ -481,10 +567,7 @@ internal object RegistrationHelperScripts {
                       message:unavailableSummary+' Waiting for this course’s Load Section cooldown before checking again.'});
                     continue;
                   }
-                  var loadButton=Array.from(row.querySelectorAll('a[ng-click],button[ng-click]')).find(function(el){
-                    var action=String(el.getAttribute('ng-click')||'');
-                    return action.indexOf('LoadSections')>=0&&norm(textOf(el))==='LOAD SECTION'&&visible(el)&&!el.disabled&&el.getAttribute('aria-disabled')!=='true';
-                  });
+                  var loadButton=loadSectionButton(row);
                   if(!loadButton){
                     waiting.push({course:name,type:'sections',remainingMs:1_000,
                       message:'Waiting for this course’s Load Section control; the helper will keep checking.'});
@@ -501,6 +584,9 @@ internal object RegistrationHelperScripts {
                   completed:completed,
                   selections:selections,
                   loads:loads,
+                  confirmedLoads:confirmedLoads,
+                  loadTimerObservations:loadTimerObservationUpdates,
+                  clearLoadTimerObservations:clearLoadTimerObservations,
                   cooldownObservations:cooldownObservations,
                   waiting:waiting,
                   errors:errors,

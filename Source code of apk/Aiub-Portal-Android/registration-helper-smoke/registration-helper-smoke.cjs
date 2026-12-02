@@ -53,8 +53,9 @@ function buildDom(courses, options={}){
 }
 function run(courses, plan, options={}){
  const {d,...rest}=buildDom(courses,options);
+ if(Number.isFinite(options.now))d.window.Date.now=()=>options.now;
  const config=JSON.stringify({version:1,courses:plan});
- const runtime=JSON.stringify(options.runtime||{finished:{},loadTimes:{},selectionAttempts:{},cooldownObservedAt:{}});
+ const runtime=JSON.stringify(options.runtime||{finished:{},loadTimes:{},loadAttempts:{},loadTimerObservations:{},selectionAttempts:{},cooldownObservedAt:{}});
  const script=template.replace('__CONFIG__',JSON.stringify(config)).replace('__RUNTIME__',JSON.stringify(runtime));
  const result=JSON.parse(d.window.eval(script));
  return {result,d,...rest};
@@ -104,6 +105,43 @@ const sections=()=>baseSections.map(s=>({...s}));
  course.RegisterableSections.push({Title:'AA',ClassID:'00999',Registered:false,StudentCount:1,Capacity:40});
  const found=run([course],plan);
  assert.deepEqual(found.result.selections.map(x=>x.section),['AA'],'continue until a preferred section appears');
+}
+{
+ const courseName='LOAD TIMER TEST COURSE';
+ const plan=[{name:courseName,sections:['A']}];
+ const course={Title:courseName,Timer:0,LoadSection:false,RegisterableSections:[]};
+ const startAt=10_000_000;
+ const first=run([course],plan,{now:startAt});
+ assert.deepEqual(first.result.loads.map(x=>x.course),[courseName],'the helper may request an initial section load');
+ const pending=run([course],plan,{now:startAt+600,runtime:{finished:{},loadTimes:{[courseName]:startAt+600},loadAttempts:{[courseName]:startAt},loadTimerObservations:{},selectionAttempts:{},cooldownObservedAt:{}}});
+ assert.equal(pending.result.loads.length,0,'do not retry before checking for a portal timer reset');
+ assert.equal(pending.result.waiting[0].type,'load-confirmation','a zero timer is not proof of a successful load');
+ const retry=run([course],plan,{now:startAt+3_001,runtime:{finished:{},loadTimes:{[courseName]:startAt+3_001},loadAttempts:{[courseName]:startAt},loadTimerObservations:{},selectionAttempts:{},cooldownObservedAt:{}}});
+ assert.deepEqual(retry.result.loads.map(x=>x.course),[courseName],'retry after the portal timer fails to restart');
+ assert.equal(retry.result.loads[0].retry,true);
+ assert.equal(retry.result.waiting.some(item=>item.type==='cooldown'),false,'a local click timestamp must not create a fake 60-second cooldown');
+}
+{
+ const courseName='CONFIRMED LOAD COURSE';
+ const plan=[{name:courseName,sections:['A']}];
+ const startAt=20_000_000;
+ const course60={Title:courseName,Timer:60,LoadSection:true,RegisterableSections:[]};
+ const firstSample=run([course60],plan,{now:startAt+250,runtime:{finished:{},loadTimes:{},loadAttempts:{[courseName]:startAt},loadTimerObservations:{},selectionAttempts:{},cooldownObservedAt:{}}});
+ assert.equal(firstSample.result.waiting[0].type,'load-confirmation');
+ assert.deepEqual(firstSample.result.loadTimerObservations.map(item=>item.seconds),[60],'capture the real per-course timer near 60');
+ const course59={Title:courseName,Timer:59,LoadSection:true,RegisterableSections:[]};
+ const confirmed=run([course59],plan,{now:startAt+1_250,runtime:{finished:{},loadTimes:{},loadAttempts:{[courseName]:startAt},loadTimerObservations:{[courseName]:firstSample.result.loadTimerObservations[0]},selectionAttempts:{},cooldownObservedAt:{}}});
+ assert.deepEqual(confirmed.result.confirmedLoads.map(item=>item.course),[courseName],'accept the load only after the observed portal timer decreases');
+ assert.equal(confirmed.result.confirmedLoads[0].remainingMs,59_000);
+ assert.equal(confirmed.result.waiting[0].type,'cooldown','wait out the confirmed portal countdown before continuing this course');
+ assert.deepEqual(confirmed.result.selections,[]);
+ const available={Title:courseName,Timer:58,LoadSection:true,RegisterableSections:sections()};
+ const stillWaiting=run([available],plan,{now:startAt+2_250,runtime:{finished:{},loadTimes:{[courseName]:startAt+250},loadAttempts:{},loadTimerObservations:{},selectionAttempts:{},cooldownObservedAt:{}}});
+ assert.deepEqual(stillWaiting.result.selections,[],'do not select sections while the helper-confirmed portal countdown is active');
+ assert.equal(stillWaiting.result.waiting[0].type,'cooldown');
+ const expired={Title:courseName,Timer:0,LoadSection:true,RegisterableSections:sections()};
+ const resumed=run([expired],plan,{now:startAt+60_251,runtime:{finished:{},loadTimes:{[courseName]:startAt+250},loadAttempts:{},loadTimerObservations:{},selectionAttempts:{},cooldownObservedAt:{}}});
+ assert.deepEqual(resumed.result.selections.map(item=>item.section),['A'],'continue after the confirmed per-course cooldown finishes');
 }
 {
  const selected=sections().map(s=>({...s,Registered:s.Title==='C'}));
@@ -196,7 +234,7 @@ const sections=()=>baseSections.map(s=>({...s}));
  const staleState=JSON.parse(staleScope.window.eval(surveyScript));
  assert.equal(staleState.timer,44,'visible server countdown takes precedence over a stale zero in an Angular scope');
  const config=JSON.stringify({version:1,courses:[{name:'A COURSE',sections:['A']}]});
- const runtime=JSON.stringify({finished:{},loadTimes:{},selectionAttempts:{},cooldownObservedAt:{}});
+ const runtime=JSON.stringify({finished:{},loadTimes:{},loadAttempts:{},loadTimerObservations:{},selectionAttempts:{},cooldownObservedAt:{}});
  const processResult=JSON.parse(staleScope.window.eval(template.replace('__CONFIG__',JSON.stringify(config)).replace('__RUNTIME__',JSON.stringify(runtime))));
  assert.equal(processResult.kind,'waiting-timer','course processing also honors the visible server countdown');
  assert.equal(processResult.timer,44);
@@ -241,7 +279,7 @@ const sections=()=>baseSections.map(s=>({...s}));
   let clicked=0;
   d.window.document.querySelector('#ok').addEventListener('click',()=>clicked++);
   const config=JSON.stringify({version:1,courses:[{name:'A COURSE',sections:['A']}]});
-  const runtime=JSON.stringify({finished:{},loadTimes:{},selectionAttempts:{},cooldownObservedAt:{}});
+  const runtime=JSON.stringify({finished:{},loadTimes:{},loadAttempts:{},loadTimerObservations:{},selectionAttempts:{},cooldownObservedAt:{}});
   const script=template.replace('__CONFIG__',JSON.stringify(config)).replace('__RUNTIME__',JSON.stringify(runtime));
   return {result:JSON.parse(d.window.eval(script)),clicked};
  }
@@ -249,17 +287,24 @@ const sections=()=>baseSections.map(s=>({...s}));
  assert.equal(info.result.kind,'known-dialog-dismissed');
  assert.equal(info.result.dialog,'info');
  assert.equal(info.clicked,1);
- const cooldown=runDialog('Sorry! You will be able to press "Load Section" after 20 seconds.');
+ const cooldown=runDialog('Sorry! You will be able to press "Load Section" after 0 seconds.');
  assert.equal(cooldown.result.kind,'known-dialog-dismissed');
  assert.equal(cooldown.result.dialog,'cooldown');
- assert.equal(cooldown.clicked,1);
+ assert.equal(cooldown.clicked,1,'the zero-second cooldown notice is dismissed before the helper retries');
+ const session=sessionSource;
+ const dialogStart=session.indexOf('"known-dialog-dismissed" ->');
+ const dialogEnd=session.indexOf('"batch-progress" ->',dialogStart);
+ const cooldownHandler=session.slice(dialogStart,dialogEnd);
+ assert.match(cooldownHandler,/registrationHelperLoadAttemptTimes\[course\] = retryAt/,'a cooldown popup leaves the attempt unconfirmed and schedules a retry');
+ assert.match(cooldownHandler,/registrationHelperLoadTimerObservations\.clear\(\)/,'a rejected attempt cannot reuse a stale timer sample');
+ assert.match(cooldownHandler,/scheduleRegistrationHelperTick\(120L\)/,'the helper checks the page again after closing the popup');
 }
 {
  const course={Title:'PRINCIPLES OF ACCOUNTING',Timer:0,LoadSection:true,RegisterableSections:sections()};
  const {d,checked}=buildDom([course]);
  delete d.window.angular;
  const config=JSON.stringify({version:1,courses:[{name:'PRINCIPLES OF ACCOUNTING',sections:['A']}]});
- const runtime=JSON.stringify({finished:{},loadTimes:{},selectionAttempts:{},cooldownObservedAt:{}});
+ const runtime=JSON.stringify({finished:{},loadTimes:{},loadAttempts:{},loadTimerObservations:{},selectionAttempts:{},cooldownObservedAt:{}});
  const out=JSON.parse(d.window.eval(template.replace('__CONFIG__',JSON.stringify(config)).replace('__RUNTIME__',JSON.stringify(runtime))));
  assert.deepEqual(out.selections.map(x=>x.section),['A'],'DOM labels must work when Angular debug scopes are unavailable');
  assert.deepEqual(checked,['PRINCIPLES OF ACCOUNTING:A'],'DOM fallback should still dispatch a native checkbox click');
@@ -274,6 +319,10 @@ const sections=()=>baseSections.map(s=>({...s}));
 
 {
  const session=sessionSource;
+ assert.match(session,/val confirmedLoads = result\.optJSONArray\("confirmedLoads"\)/,'the session accepts only portal-observed Load Section resets');
+ assert.match(session,/registrationHelperLoadTimes\[course\] = now - elapsedSinceReset/,'the cooldown clock begins from the observed portal timer, not the click time');
+ assert.match(session,/registrationHelperLoadAttemptTimes\[course\] = now/,'a Load Section click is recorded only as a pending attempt');
+ assert.match(session,/loadTimerObservations\.put\(name, JSONObject\(\)\.put\("seconds", observation\.first\)/,'the timer sample is preserved to verify a decrease on the next poll');
  const header=fs.readFileSync(path.join(androidRoot,'app/src/main/java/com/alphax/aiubportal/ui/screens/RegistrationHelperHeader.kt'),'utf8');
  assert.match(header,/onClick = if \(state\.running\) onStop else onStart/,'the running state exposes a manual Stop control');
  assert.match(header,/Text\(if \(state\.running\) "Stop" else "Start"/,'the Stop control remains clearly labeled');
@@ -286,6 +335,8 @@ const sections=()=>baseSections.map(s=>({...s}));
  const stopInternal=session.slice(internalStart,internalEnd);
  assert.match(stopInternal,/registrationHelperGeneration\+\+/,'Stop invalidates any in-flight callback');
  assert.match(stopInternal,/registrationHelperHandler\.removeCallbacksAndMessages\(null\)/,'Stop cancels scheduled retries');
+ assert.match(stopInternal,/registrationHelperLoadAttemptTimes\.clear\(\)/,'Stop clears pending Load Section retry attempts');
+ assert.match(stopInternal,/registrationHelperLoadTimerObservations\.clear\(\)/,'Stop clears pending countdown observations');
  assert.match(stopInternal,/running = false/,'Stop disables the persistent retry loop');
  const scheduleStart=session.indexOf('private fun scheduleRegistrationHelperTick');
  const scheduleEnd=session.indexOf('private fun tickRegistrationHelper',scheduleStart);
@@ -294,4 +345,4 @@ const sections=()=>baseSections.map(s=>({...s}));
  assert.match(session,/scrollPauseRemaining > 0L/,'scheduled helper ticks yield to the scroll pause');
 }
 
-console.log('Registration helper DOM smoke passed: ordered/duplicate section selection, direct Select2 entry, five-second retries until the countdown appears, countdown refresh protection, persistent course cooldown retries, manual Stop cancellation, scroll yielding, safe selection protection, parallel courses, portal dialog handling, and no final submit.');
+console.log('Registration helper DOM smoke passed: ordered/duplicate selection, direct Select2 entry, five-second route retries, refresh protection, per-course Load Section timer reset/decrease verification, zero-second popup dismissal and retry, real cooldown waits, manual Stop cancellation, and no final submit.');

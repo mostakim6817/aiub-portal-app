@@ -177,6 +177,8 @@ object PortalWebSession {
     private const val PLUS_ASSET_ROUTE = "/__aiub_plus_assets__/"
     private const val REGISTRATION_SELECT2_URL = "https://portal.aiub.edu/Student/Registration/Select2"
     private const val REGISTRATION_SELECT2_RETRY_INTERVAL_MS = 5_000L
+    private const val REGISTRATION_HELPER_LOAD_CONFIRMATION_WINDOW_MS = 3_000L
+    private const val REGISTRATION_HELPER_LOAD_RETRY_DELAY_MS = 1_000L
 
     private lateinit var appContext: Context
 
@@ -229,6 +231,8 @@ object PortalWebSession {
     private val registrationHelperFinished = LinkedHashMap<String, String>()
     private val registrationHelperFinishReasons = LinkedHashMap<String, String>()
     private val registrationHelperLoadTimes = LinkedHashMap<String, Long>()
+    private val registrationHelperLoadAttemptTimes = LinkedHashMap<String, Long>()
+    private val registrationHelperLoadTimerObservations = LinkedHashMap<String, Pair<Int, Long>>()
     private val registrationHelperSelectionAttempts = LinkedHashMap<String, Pair<String, Long>>()
     private val registrationHelperCooldownObservedAt = LinkedHashMap<String, Long>()
 
@@ -332,6 +336,8 @@ object PortalWebSession {
         registrationHelperFinished.clear()
         registrationHelperFinishReasons.clear()
         registrationHelperLoadTimes.clear()
+        registrationHelperLoadAttemptTimes.clear()
+        registrationHelperLoadTimerObservations.clear()
         registrationHelperSelectionAttempts.clear()
         registrationHelperCooldownObservedAt.clear()
         swipeRefreshLocked = true
@@ -372,6 +378,8 @@ object PortalWebSession {
         registrationHelperScrollPauseUntil = 0L
         registrationHelperDirectRetryEnabled = false
         registrationHelperDirectAttemptAt = 0L
+        registrationHelperLoadAttemptTimes.clear()
+        registrationHelperLoadTimerObservations.clear()
         if (wasRunning) {
             swipeRefreshLocked = registrationHelperPreviousRefreshLock
             pullToRefresh?.isRefreshing = false
@@ -601,10 +609,20 @@ object PortalWebSession {
             }
             "known-dialog-dismissed" -> {
                 val dialog = result.optString("dialog")
-                updateRegistrationHelperStatus(
-                    if (dialog == "info") "Information note closed. Checking every required course…"
-                    else "Cooldown notice closed. Checking each course’s timer…"
-                )
+                if (dialog == "cooldown") {
+                    val rejectedAt = System.currentTimeMillis()
+                    val retryAt = rejectedAt - (REGISTRATION_HELPER_LOAD_CONFIRMATION_WINDOW_MS - REGISTRATION_HELPER_LOAD_RETRY_DELAY_MS)
+                    registrationHelperLoadAttemptTimes.keys.toList().forEach { course ->
+                        registrationHelperLoadAttemptTimes[course] = retryAt
+                    }
+                    registrationHelperLoadTimerObservations.clear()
+                    registrationHelperLoadAttemptTimes.keys.forEach { course -> registrationHelperCooldownObservedAt.remove(course) }
+                    updateRegistrationHelperStatus(
+                        "Closed the portal’s Load Section cooldown notice. Checking again before retrying…"
+                    )
+                } else {
+                    updateRegistrationHelperStatus("Information note closed. Checking every required course…")
+                }
                 scheduleRegistrationHelperTick(120L)
             }
             "batch-progress" -> handleRegistrationHelperBatchProgress(result)
@@ -646,11 +664,43 @@ object PortalWebSession {
             }
         }
 
+        val clearedLoadObservations = result.optJSONArray("clearLoadTimerObservations") ?: JSONArray()
+        for (index in 0 until clearedLoadObservations.length()) {
+            val course = clearedLoadObservations.optString(index).trim().uppercase(Locale.ROOT)
+            if (course.isNotBlank()) registrationHelperLoadTimerObservations.remove(course)
+        }
+
+        val loadObservations = result.optJSONArray("loadTimerObservations") ?: JSONArray()
+        for (index in 0 until loadObservations.length()) {
+            val item = loadObservations.optJSONObject(index) ?: continue
+            val course = item.optString("course").trim().uppercase(Locale.ROOT)
+            val seconds = item.optInt("seconds", -1)
+            val observedAt = item.optLong("at", now)
+            if (course.isNotBlank() && seconds in 1..60) {
+                registrationHelperLoadTimerObservations[course] = seconds to observedAt
+            }
+        }
+
+        val confirmedLoads = result.optJSONArray("confirmedLoads") ?: JSONArray()
+        for (index in 0 until confirmedLoads.length()) {
+            val item = confirmedLoads.optJSONObject(index) ?: continue
+            val course = item.optString("course").trim().uppercase(Locale.ROOT)
+            if (course.isBlank()) continue
+            val remainingMs = item.optLong("remainingMs", 0L).coerceIn(0L, 60_000L)
+            val elapsedSinceReset = (60_000L - remainingMs).coerceAtLeast(0L)
+            registrationHelperLoadTimes[course] = now - elapsedSinceReset
+            registrationHelperLoadAttemptTimes.remove(course)
+            registrationHelperLoadTimerObservations.remove(course)
+            registrationHelperCooldownObservedAt.remove(course)
+        }
+
         val loads = result.optJSONArray("loads") ?: JSONArray()
         for (index in 0 until loads.length()) {
             val course = loads.optJSONObject(index)?.optString("course")?.trim()?.uppercase(Locale.ROOT).orEmpty()
             if (course.isNotBlank()) {
-                registrationHelperLoadTimes[course] = now
+                // A click is only an attempt. Start the cooldown clock after the portal visibly resets its timer.
+                registrationHelperLoadAttemptTimes[course] = now
+                registrationHelperLoadTimerObservations.remove(course)
                 registrationHelperCooldownObservedAt.remove(course)
             }
         }
@@ -680,18 +730,29 @@ object PortalWebSession {
 
         val selectedNow = selections.length()
         val loadedNow = loads.length()
-        val cooldownWaits = (0 until waiting.length()).mapNotNull { waiting.optJSONObject(it) }
-            .filter { it.optString("type") == "cooldown" }
-        val confirmationWaits = (0 until waiting.length()).mapNotNull { waiting.optJSONObject(it) }
-            .filter { it.optString("type") == "confirmation" }
-        val sectionWaits = waiting.length() - cooldownWaits.size - confirmationWaits.size
+        val waitingItems = (0 until waiting.length()).mapNotNull { waiting.optJSONObject(it) }
+        val cooldownWaits = waitingItems.filter { it.optString("type") == "cooldown" }
+        val confirmationWaits = waitingItems.filter { it.optString("type") == "confirmation" }
+        val loadConfirmationWaits = waitingItems.filter { it.optString("type") == "load-confirmation" }
+        val loadRetryWaits = waitingItems.filter { it.optString("type") == "load-retry" }
+        val sectionWaits = waitingItems.size - cooldownWaits.size - confirmationWaits.size -
+            loadConfirmationWaits.size - loadRetryWaits.size
         val firstCooldown = cooldownWaits.minOfOrNull { it.optLong("remainingMs", 0L).coerceAtLeast(0L) } ?: 0L
+        val firstLoadConfirmation = loadConfirmationWaits.minOfOrNull { it.optLong("remainingMs", 0L).coerceAtLeast(0L) } ?: 0L
+        val firstLoadRetry = loadRetryWaits.minOfOrNull { it.optLong("remainingMs", 0L).coerceAtLeast(0L) } ?: 0L
+        val retriedLoads = (0 until loads.length()).count { loads.optJSONObject(it)?.optBoolean("retry") == true }
 
         val status = when {
+            retriedLoads > 0 -> "The portal timer did not restart; retrying Load Section for $retriedLoads course(s)…"
             loadedNow > 0 && selectedNow > 0 ->
-                "Loading sections for $loadedNow course(s) and selecting $selectedNow preferred section(s) together…"
-            loadedNow > 0 -> "Loading sections for $loadedNow course(s) together…"
+                "Requested sections for $loadedNow course(s), selected $selectedNow preference(s), and checking server timers…"
+            loadedNow > 0 -> "Waiting for the portal to confirm the Load Section timer for $loadedNow course(s)…"
             selectedNow > 0 -> "Selected $selectedNow preferred section(s). Checking portal responses…"
+            loadRetryWaits.isNotEmpty() -> {
+                val seconds = if (firstLoadRetry > 0L) " (${(firstLoadRetry + 999L) / 1_000L}s)" else ""
+                "The Load Section timer has not restarted yet; retrying after the portal check$seconds…"
+            }
+            loadConfirmationWaits.isNotEmpty() -> "Checking that the portal’s per-course Load Section countdown restarted near 60 seconds and is decreasing…"
             confirmationWaits.isNotEmpty() -> "Waiting for the portal to confirm ${confirmationWaits.size} section selection(s)…"
             cooldownWaits.isNotEmpty() -> {
                 val seconds = if (firstCooldown > 0L) " (${(firstCooldown + 999L) / 1_000L}s)" else ""
@@ -706,6 +767,8 @@ object PortalWebSession {
 
         val delayMillis = when {
             loadedNow > 0 || selectedNow > 0 -> 240L
+            loadRetryWaits.isNotEmpty() -> firstLoadRetry.coerceIn(200L, 1_000L)
+            loadConfirmationWaits.isNotEmpty() -> firstLoadConfirmation.coerceIn(250L, 1_000L)
             sectionWaits > 0 || confirmationWaits.isNotEmpty() -> 500L
             cooldownWaits.isNotEmpty() -> (firstCooldown - 300L).coerceAtLeast(200L)
             errors.length() > 0 -> 600L
@@ -764,6 +827,12 @@ object PortalWebSession {
         registrationHelperFinished.forEach { (name, outcome) -> finished.put(name, outcome) }
         val loads = JSONObject()
         registrationHelperLoadTimes.forEach { (name, time) -> loads.put(name, time) }
+        val loadAttempts = JSONObject()
+        registrationHelperLoadAttemptTimes.forEach { (name, time) -> loadAttempts.put(name, time) }
+        val loadTimerObservations = JSONObject()
+        registrationHelperLoadTimerObservations.forEach { (name, observation) ->
+            loadTimerObservations.put(name, JSONObject().put("seconds", observation.first).put("at", observation.second))
+        }
         val attempts = JSONObject()
         registrationHelperSelectionAttempts.forEach { (name, attempt) ->
             attempts.put(name, JSONObject().put("section", attempt.first).put("at", attempt.second))
@@ -773,6 +842,8 @@ object PortalWebSession {
         return JSONObject()
             .put("finished", finished)
             .put("loadTimes", loads)
+            .put("loadAttempts", loadAttempts)
+            .put("loadTimerObservations", loadTimerObservations)
             .put("selectionAttempts", attempts)
             .put("cooldownObservedAt", observed)
             .toString()
