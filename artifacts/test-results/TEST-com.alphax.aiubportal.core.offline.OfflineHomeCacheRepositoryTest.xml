@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.alphax.aiubportal.core.offline.OfflineHomeCacheRepositoryTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-08T14:18:22" hostname="ip-10-0-136-45" time="0.006">
+<testsuite name="com.alphax.aiubportal.core.offline.OfflineHomeCacheRepositoryTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-08T16:47:35" hostname="runnervm5g69j" time="0.009">
   <properties/>
-  <testcase name="manualLogoutClearRemovesCachedSnapshot" classname="com.alphax.aiubportal.core.offline.OfflineHomeCacheRepositoryTest" time="0.004"/>
+  <testcase name="manualLogoutClearRemovesCachedSnapshot" classname="com.alphax.aiubportal.core.offline.OfflineHomeCacheRepositoryTest" time="0.008"/>
   <testcase name="mismatchedAccountClearsSnapshotInsteadOfReturningAnotherStudentsData" classname="com.alphax.aiubportal.core.offline.OfflineHomeCacheRepositoryTest" time="0.001"/>
   <testcase name="unknownAccountCanReuseLastSnapshotButAnyEnteredDifferentIdRequiresClearing" classname="com.alphax.aiubportal.core.offline.OfflineHomeCacheRepositoryTest" time="0.0"/>
-  <testcase name="matchingAccountKeepsSnapshotAndAccountIdsAreNormalized" classname="com.alphax.aiubportal.core.offline.OfflineHomeCacheRepositoryTest" time="0.001"/>
+  <testcase name="matchingAccountKeepsSnapshotAndAccountIdsAreNormalized" classname="com.alphax.aiubportal.core.offline.OfflineHomeCacheRepositoryTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
