@@ -25,6 +25,8 @@ class PortalHomeScheduleParserTest {
         assertEquals(9 * 60 + 40, snapshot.classesFor(LocalDate.of(2026, 11, 29)).single().startMinute)
         assertEquals(11 * 60 + 10, snapshot.classesFor(LocalDate.of(2026, 11, 29)).single().endMinute)
         assertEquals("3111", snapshot.classesFor(LocalDate.of(2026, 11, 29)).single().room)
+        assertEquals("/Student/Section", snapshot.classesFor(LocalDate.of(2026, 11, 29)).single().href)
+        assertEquals("Sun 9:40 - Sun 11:10", snapshot.classesFor(LocalDate.of(2026, 11, 29)).single().timeLabel)
         assertEquals("OOP 2 [J]", snapshot.classesFor(LocalDate.of(2026, 11, 30)).single().courseName)
         assertTrue(snapshot.classesFor(LocalDate.of(2026, 12, 1)).isEmpty())
     }

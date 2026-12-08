@@ -6,7 +6,21 @@ data class CourseScheduleItem(
     val courseName: String,
     val startMinute: Int,
     val endMinute: Int,
-    val room: String = ""
+    val room: String = "",
+    val href: String = "",
+    val timeLabel: String = ""
+)
+
+/** In-memory refresh payload for the Home page's asynchronously loaded Registered Courses panel. */
+data class HomeSemesterOption(
+    val value: String,
+    val label: String
+)
+
+data class HomeRegistrationRefresh(
+    val semesterOptions: List<HomeSemesterOption>,
+    val selectedSemesterValue: String,
+    val courseListHtml: String
 )
 
 data class DatedClassSchedule(

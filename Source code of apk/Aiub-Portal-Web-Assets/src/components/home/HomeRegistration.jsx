@@ -57,6 +57,22 @@ function parseCourses(panel) {
   return courses;
 }
 
+function hasCourseListContent(panel) {
+  const list = panel?.querySelector('#divCourseList');
+  if (!list) return false;
+  if (list.querySelector('.StudentCourseList .panel.panel-primary')) return true;
+  const text = (list.innerText || list.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return /no registered course|no course|no record|not registered/.test(text);
+}
+
+function registrationViewSignature(courses, semOpts) {
+  return JSON.stringify({
+    courses,
+    current: semOpts.current,
+    options: semOpts.options.map((option) => [option.value, option.text]),
+  });
+}
+
 
 const PALETTES = [
   {
@@ -219,7 +235,8 @@ function RegistrationView({ initialCourses, initialSemOpts, onSemChange, registe
       if (newSemOpts) setSemOpts(newSemOpts);
       setLoading(false);
     });
-  }, []);
+    return () => registerUpdater?.(null);
+  }, [registerUpdater]);
 
   const total   = courses.length;
   const dropped = courses.filter((c) => c.isDropped).length;
@@ -227,7 +244,13 @@ function RegistrationView({ initialCourses, initialSemOpts, onSemChange, registe
 
   function handleSemChange(e) {
     const val = e.target.value;
-    if (val && onSemChange) { setLoading(true); onSemChange(val); }
+    if (!val) return;
+    setSemOpts((current) => ({
+      ...current,
+      current: val,
+      options: current.options.map((option) => ({ ...option, selected: option.value === val })),
+    }));
+    if (onSemChange) { setLoading(true); onSemChange(val); }
   }
 
   return (
@@ -271,7 +294,7 @@ function RegistrationView({ initialCourses, initialSemOpts, onSemChange, registe
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <select
               className="aiub-homereg-select"
-              defaultValue={semOpts.current}
+              value={semOpts.current}
               onChange={handleSemChange}
               style={{
                 appearance: 'none', WebkitAppearance: 'none',
@@ -329,22 +352,23 @@ function RegistrationView({ initialCourses, initialSemOpts, onSemChange, registe
     let updateView = null; // callback to update React state
 
     function doMount(regPanel) {
-      if (window.__aiubHomeRegMounted) return;
-      window.__aiubHomeRegMounted = true;
+      if (window.__aiubHomeRegMounted || !hasCourseListContent(regPanel)) return;
+
+      const panelBody = regPanel.querySelector('.panel-body');
+      const divCourseList = panelBody?.querySelector('#divCourseList');
+      if (!panelBody || !divCourseList) return;
 
       // Capture original select BEFORE hiding heading
       originalSelect = regPanel.querySelector('#SemesterDropDown');
       const semOpts = getSemesterOptions(regPanel);
       const courses = parseCourses(regPanel);
+      let registrationSignature = registrationViewSignature(courses, semOpts);
 
       // Hide heading only — keep panel-body DOM intact for AngularJS AJAX updates
       const heading = regPanel.querySelector('.panel-heading');
       if (heading) heading.style.display = 'none';
       regPanel.style.cssText = 'border:none!important;box-shadow:none!important;background:transparent!important';
-
-      const panelBody = regPanel.querySelector('.panel-body');
-      if (!panelBody) return;
-      panelBody.style.cssText = 'padding:0!important;background:transparent!important;border:none!important';
+      panelBody.style.cssText = 'padding:0!important;background:transparent!important;border:none!important;overflow:visible!important;max-height:none!important;height:auto!important';
 
       // Hide original dropdown and courses, but keep the row visible
       // in case AIUB dynamically injects a "Start Registration" button during the 2-hour window.
@@ -365,7 +389,39 @@ function RegistrationView({ initialCourses, initialSemOpts, onSemChange, registe
 
       // Insert our React container above the hidden original content
       const container = document.createElement('div');
+      container.id = 'aiub-home-registration-root';
       panelBody.insertBefore(container, panelBody.firstChild);
+
+      window.__aiubApplyHomeRegistrationRefresh = (payload) => {
+        if (!updateView || !payload || typeof payload.courseListHtml !== 'string') return null;
+        const incoming = document.createElement('div');
+        incoming.innerHTML = payload.courseListHtml;
+        const hasCourses = !!incoming.querySelector('.StudentCourseList .panel.panel-primary');
+        const text = (incoming.innerText || incoming.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const isEmpty = /no registered course|no course|no record|not registered/.test(text);
+        if (!hasCourses && !isEmpty) return null;
+
+        const newCourses = parseCourses(incoming);
+        const newSemOpts = {
+          options: (payload.options || []).map((option) => ({
+            value: String(option.value || ''),
+            text: String(option.label || ''),
+            selected: String(option.value || '') === String(payload.selectedValue || ''),
+          })).filter((option) => option.value && option.text),
+          current: String(payload.selectedValue || ''),
+        };
+        const nextSignature = registrationViewSignature(newCourses, newSemOpts);
+        if (nextSignature === registrationSignature) return false;
+
+        divCourseList.innerHTML = payload.courseListHtml;
+        if (originalSelect && newSemOpts.current &&
+            Array.from(originalSelect.options).some((option) => option.value === newSemOpts.current)) {
+          originalSelect.value = newSemOpts.current;
+        }
+        registrationSignature = nextSignature;
+        updateView(newCourses, newSemOpts);
+        return true;
+      };
 
       function onSemesterChange(val) {
         if (!originalSelect) return;
@@ -378,6 +434,7 @@ function RegistrationView({ initialCourses, initialSemOpts, onSemChange, registe
         if (!divCourseList) return;
 
         const observer = new MutationObserver(() => {
+          if (!hasCourseListContent(regPanel)) return;
           observer.disconnect();
           // Keep original wrappers hidden after Angular re-renders
           if (originalRow) {
@@ -395,6 +452,7 @@ function RegistrationView({ initialCourses, initialSemOpts, onSemChange, registe
           }
           const newCourses = parseCourses(regPanel);
           const newSemOpts = getSemesterOptions(regPanel);
+          registrationSignature = registrationViewSignature(newCourses, newSemOpts);
           if (updateView) updateView(newCourses, newSemOpts);
         });
         observer.observe(divCourseList, { childList: true, subtree: true });
@@ -409,12 +467,13 @@ function RegistrationView({ initialCourses, initialSemOpts, onSemChange, registe
           registerUpdater={(fn) => { updateView = fn; }}
         />
       );
+      window.__aiubHomeRegMounted = true;
     }
 
     function tryMount() {
       const mainContent = document.getElementById('main-content');
       if (!mainContent) {
-        if (++attempts < 30) setTimeout(tryMount, 300);
+        if (++attempts < 250) setTimeout(tryMount, 300);
         return;
       }
 
@@ -423,9 +482,8 @@ function RegistrationView({ initialCourses, initialSemOpts, onSemChange, registe
         if (t.textContent.trim() === 'Registration') regPanel = t.closest('.panel');
       });
 
-      const hasCourses = regPanel?.querySelector('.StudentCourseList .panel.panel-primary');
-      if (!regPanel || !hasCourses) {
-        if (++attempts < 30) setTimeout(tryMount, 300);
+      if (!regPanel || !hasCourseListContent(regPanel)) {
+        if (++attempts < 250) setTimeout(tryMount, 300);
         return;
       }
 

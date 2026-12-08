@@ -317,6 +317,8 @@ class OfflineHomeCacheStore(context: Context) : OfflineHomeSnapshotStorage {
                 put("startMinute", item.startMinute)
                 put("endMinute", item.endMinute)
                 put("room", item.room)
+                put("href", item.href)
+                put("timeLabel", item.timeLabel)
             })
         }
     }
@@ -366,7 +368,14 @@ class OfflineHomeCacheStore(context: Context) : OfflineHomeSnapshotStorage {
             val start = item.optInt("startMinute", -1)
             val end = item.optInt("endMinute", -1)
             if (name.isEmpty() || start !in 0..1439 || end !in 1..1440 || end <= start) continue
-            result += CourseScheduleItem(name, start, end, item.optString("room").trim())
+            result += CourseScheduleItem(
+                courseName = name,
+                startMinute = start,
+                endMinute = end,
+                room = item.optString("room").trim(),
+                href = item.optString("href").trim(),
+                timeLabel = item.optString("timeLabel").trim()
+            )
         }
         return result
     }

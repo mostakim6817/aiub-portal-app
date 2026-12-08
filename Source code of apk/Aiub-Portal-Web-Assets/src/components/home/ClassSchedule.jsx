@@ -337,8 +337,53 @@ function DaySection({ day }) {
   );
 }
 
-function ScheduleView({ days }) {
-  const totalClasses = days.reduce((s, d) => s + d.classes.length, 0);
+function scheduleDaysFromCache(payload) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  return (payload?.days || []).map((day) => {
+    const date = new Date(1970, 0, 1 + Number(day.epochDay));
+    date.setHours(0, 0, 0, 0);
+    const isToday = date.getTime() === today.getTime();
+    const isTomorrow = date.getTime() === tomorrow.getTime();
+    const label = isToday ? 'Today' : isTomorrow ? 'Tomorrow' :
+      `${String(date.getDate()).padStart(2, '0')}-${monthNames[date.getMonth()]}-${date.getFullYear()}`;
+
+    return {
+      label,
+      isToday,
+      isTomorrow,
+      classes: (day.classes || []).map((course) => {
+        const startMinute = Number(course.startMinute);
+        const endMinute = Number(course.endMinute);
+        const start = new Date(date);
+        const end = new Date(date);
+        start.setMinutes(startMinute);
+        end.setMinutes(endMinute);
+        return {
+          name: String(course.name || ''),
+          href: String(course.href || '#'),
+          time: String(course.time || ''),
+          room: String(course.room || ''),
+          startTs: Number.isFinite(startMinute) ? start.getTime() : null,
+          endTs: Number.isFinite(endMinute) ? end.getTime() : null,
+        };
+      }),
+    };
+  });
+}
+
+function ScheduleView({ days, registerUpdater }) {
+  const [visibleDays, setVisibleDays] = useState(days);
+  useEffect(() => {
+    registerUpdater?.(setVisibleDays);
+    return () => registerUpdater?.(null);
+  }, [registerUpdater]);
+
+  const totalClasses = visibleDays.reduce((s, d) => s + d.classes.length, 0);
 
   return (
     <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}>
@@ -370,8 +415,8 @@ function ScheduleView({ days }) {
         </span>
       </div>
 
-      {days.map((day, i) => (
-        <DaySection key={i} day={day} />
+      {visibleDays.map((day, i) => (
+        <DaySection key={`${day.label}-${i}`} day={day} />
       ))}
     </div>
   );
@@ -399,7 +444,6 @@ function ScheduleView({ days }) {
 
       if (!schedulePanel) { if (++attempts < 40) setTimeout(tryMount, 300); return; }
       if (window.__aiubScheduleMounted) return;
-      window.__aiubScheduleMounted = true;
 
       const days = parseScheduleData(schedulePanel);
       if (!days.length) return;
@@ -414,8 +458,25 @@ function ScheduleView({ days }) {
       panelBody.innerHTML = '';
 
       const container = document.createElement('div');
+      container.id = 'aiub-home-schedule-root';
       panelBody.appendChild(container);
-      createRoot(container).render(<ScheduleView days={days} />);
+
+      let updateDays = null;
+      let currentSignature = JSON.stringify(days);
+      window.__aiubApplyHomeScheduleRefresh = (payload) => {
+        if (!updateDays || !payload) return null;
+        const nextDays = scheduleDaysFromCache(payload);
+        const nextSignature = JSON.stringify(nextDays);
+        if (nextSignature === currentSignature) return false;
+        currentSignature = nextSignature;
+        updateDays(nextDays);
+        return true;
+      };
+
+      createRoot(container).render(
+        <ScheduleView days={days} registerUpdater={(updater) => { updateDays = updater; }} />
+      );
+      window.__aiubScheduleMounted = true;
     }
 
     if (document.readyState === 'loading') {

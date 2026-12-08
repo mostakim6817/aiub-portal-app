@@ -21,6 +21,8 @@ import com.alphax.aiubportal.core.offline.OfflineHomeCacheRepository
 import com.alphax.aiubportal.core.offline.OfflineHomeCacheStore
 import com.alphax.aiubportal.core.offline.OfflineHomeStartupPolicy
 import com.alphax.aiubportal.core.offline.OfflineHomeSnapshot
+import com.alphax.aiubportal.core.offline.HomeRegistrationRefresh
+import com.alphax.aiubportal.core.offline.StudentHomeRegistrationService
 import com.alphax.aiubportal.core.offline.StudentHomeSnapshotService
 import com.alphax.aiubportal.core.registration.RegistrationHelperConfigParser
 import com.alphax.aiubportal.core.registration.RegistrationHelperValidation
@@ -59,6 +61,8 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     val cachedHomeArchivePath: StateFlow<String?> = _cachedHomeArchivePath
     private var cachedHomeArchiveStudentId: String? = null
     private var cachedHomeArchiveSavedAtMillis = 0L
+    private var cachedHomeArchiveAvailableAtStartup = false
+    private var pendingCachedHomeRegistrationRefresh: HomeRegistrationRefresh? = null
 
     private val _startupReady = MutableStateFlow(false)
     val startupReady: StateFlow<Boolean> = _startupReady
@@ -86,6 +90,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private var loginJob: Job? = null
     private var cacheLoadJob: Job? = null
     private var cacheSyncJob: Job? = null
+    private var homeRegistrationRefreshJob: Job? = null
     private var pageArchiveSaveJob: Job? = null
     private var pendingCredentialAction: PendingCredentialAction? = null
     private val connectivityManager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -229,7 +234,19 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             unclaimedArchiveFile?.delete()
+            if (!_cacheLoaded.value) {
+                cachedHomeArchiveAvailableAtStartup = _cachedHomeArchivePath.value != null
+            }
             _cacheLoaded.value = true
+            if (cachedHomeArchiveAvailableAtStartup &&
+                authenticator.authState.value is PortalAuthState.Authenticated
+            ) {
+                val registrationRefresh = pendingCachedHomeRegistrationRefresh
+                if (_offlineSnapshot.value != null || registrationRefresh != null) {
+                    PortalWebSession.applyCachedHomeRefresh(_offlineSnapshot.value, registrationRefresh)
+                    pendingCachedHomeRegistrationRefresh = null
+                }
+            }
             resolveStartupState()
         }
     }
@@ -251,15 +268,9 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         val authState = authenticator.authState.value
         val internetAvailable = hasInternetConnection()
         val shouldShowCachedHome = OfflineHomeStartupPolicy.shouldShowCachedHome(
-            hasCachedHome = _cachedHomeArchivePath.value != null,
-            internetAvailable = internetAvailable,
+            hasCachedHome = cachedHomeArchiveAvailableAtStartup && _cachedHomeArchivePath.value != null,
             userSignedOutManually = userSignedOutManually,
-            manualLoginInProgress = manualLoginRequested,
-            automaticSignInInProgress =
-                (authState == PortalAuthState.Idle || authState is PortalAuthState.Busy) &&
-                    _silentAutoSignIn.value && autoLoginJob?.isActive == true,
-            networkFailure = authState is PortalAuthState.Failed &&
-                OfflineHomeStartupPolicy.isConnectivityFailure(authState.reason)
+            manualLoginInProgress = manualLoginRequested
         )
         when {
             userSignedOutManually -> showLoginScreen()
@@ -311,16 +322,19 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearOfflineSnapshot() {
         pageArchiveSaveJob?.cancel()
+        homeRegistrationRefreshJob?.cancel()
         synchronized(cacheLifecycleLock) {
             offlineCacheGeneration += 1L
             cacheRepository.clear()
             _cachedHomeArchivePath.value?.let { File(it).delete() }
             _cachedHomeArchivePath.value = null
             cachedHomeArchiveStudentId = null
+            cachedHomeArchiveAvailableAtStartup = false
             _cachedHomeVisible.value = false
             cachedHomeArchiveSavedAtMillis = 0L
             _offlineSnapshot.value = null
             _profile.value = null
+            pendingCachedHomeRegistrationRefresh = null
         }
     }
 
@@ -330,10 +344,11 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
+        val keepCachedHomeVisible = !manualLoginRequested &&
+            _cachedHomeVisible.value && cachedHomeArchiveAvailableAtStartup
         userSignedOutManually = false
         manualLoginRequested = false
         _silentAutoSignIn.value = false
-        _cachedHomeVisible.value = false
         _startupReady.value = true
         val authenticatedId = authenticator.signedInUser.trim()
         val previousSnapshot = _offlineSnapshot.value
@@ -347,11 +362,14 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             cacheSyncJob?.cancel()
             clearOfflineSnapshot()
         }
+        _cachedHomeVisible.value = keepCachedHomeVisible &&
+            !snapshotAccountMismatch && !archiveAccountMismatch
         pendingCredentialAction?.let(::applyCredentialAction)
         pendingCredentialAction = null
         autoLoginJob = null
         loginJob = null
         refreshProfileAndOfflineCache()
+        refreshRegisteredCoursesInBackground()
     }
 
     private fun applyCredentialAction(action: PendingCredentialAction) {
@@ -437,7 +455,45 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                     authenticator.signedInUser.trim().equals(signedInUser, ignoreCase = true)
                 ) {
                     _offlineSnapshot.value = updatedSnapshot
+                    if (cachedHomeArchiveAvailableAtStartup && _cachedHomeArchivePath.value != null &&
+                        !manualLoginRequested
+                    ) {
+                        PortalWebSession.applyCachedHomeRefresh(updatedSnapshot, registration = null)
+                    }
                 }
+            }
+        }
+    }
+
+    private fun refreshRegisteredCoursesInBackground() {
+        val signedInUser = authenticator.signedInUser.trim()
+        if (signedInUser.isEmpty()) return
+
+        homeRegistrationRefreshJob?.cancel()
+        val generationAtStart = offlineCacheGeneration
+        homeRegistrationRefreshJob = viewModelScope.launch {
+            val registration = try {
+                withContext(Dispatchers.IO) {
+                    StudentHomeRegistrationService.load()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            }
+
+            if (registration == null || generationAtStart != offlineCacheGeneration || userSignedOutManually ||
+                !authenticator.signedInUser.trim().equals(signedInUser, ignoreCase = true)
+            ) return@launch
+
+            if (!_cacheLoaded.value) {
+                pendingCachedHomeRegistrationRefresh = registration
+                return@launch
+            }
+            if (cachedHomeArchiveAvailableAtStartup && _cachedHomeArchivePath.value != null &&
+                !manualLoginRequested
+            ) {
+                PortalWebSession.applyCachedHomeRefresh(_offlineSnapshot.value, registration)
             }
         }
     }
@@ -660,6 +716,9 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             cacheSyncJob?.cancel()
             clearOfflineSnapshot()
         }
+        homeRegistrationRefreshJob?.cancel()
+        cachedHomeArchiveAvailableAtStartup = false
+        pendingCachedHomeRegistrationRefresh = null
         userSignedOutManually = false
         manualLoginRequested = true
         autoSignInGeneration += 1L

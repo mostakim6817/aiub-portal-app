@@ -1,5 +1,6 @@
 package com.alphax.aiubportal.core.offline
 
+import android.webkit.CookieManager
 import com.alphax.aiubportal.core.network.PortalSessionClient
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.time.LocalDate
@@ -12,6 +13,8 @@ object StudentHomeSnapshotService {
 
     fun load(studentId: String): OfflineHomeSnapshot {
         require(studentId.isNotBlank()) { "A signed-in student ID is required to update the Home cache" }
+        CookieManager.getInstance().getCookie(PortalSessionClient.PORTAL_ORIGIN)
+            ?.let(PortalSessionClient::mergeWebViewCookies)
         val (homeDocument, finalUrl) = PortalSessionClient.fetchHtml("/Student/Home/Index/5")
         val resolvedUrl = finalUrl.toHttpUrlOrNull()
         require(

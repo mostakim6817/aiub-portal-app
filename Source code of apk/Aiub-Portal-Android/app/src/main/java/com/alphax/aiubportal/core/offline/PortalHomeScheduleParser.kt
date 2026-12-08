@@ -101,7 +101,14 @@ class PortalHomeScheduleParser {
         val room = Regex("(?i)\\bRoom:\\s*(.*)$")
             .find(cardText)?.groupValues?.getOrNull(1)?.trim().orEmpty()
 
-        return CourseScheduleItem(courseName, range.first, range.second, room)
+        return CourseScheduleItem(
+            courseName = courseName,
+            startMinute = range.first,
+            endMinute = range.second,
+            room = room,
+            href = card.selectFirst("a")?.attr("href")?.trim().orEmpty(),
+            timeLabel = timeText
+        )
     }
 
     private data class ParsedTime(val hour: Int, val minute: Int, val period: String?)

@@ -24,6 +24,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.alphax.aiubportal.core.model.NoticeEntry
+import com.alphax.aiubportal.core.offline.HomeRegistrationRefresh
+import com.alphax.aiubportal.core.offline.OfflineHomeSnapshot
 import com.alphax.aiubportal.core.network.PortalSessionClient
 import com.alphax.aiubportal.core.registration.RegistrationHelperConfigParser
 import com.alphax.aiubportal.core.registration.RegistrationHelperCourse
@@ -183,13 +185,56 @@ object PortalWebSession {
     private const val OFFLINE_HOME_PAGE_URL = "https://portal.aiub.edu/Student/Home/Index/5"
     private const val HOME_ARCHIVE_CAPTURE_DELAY_MS = 2_000L
     private const val HOME_ARCHIVE_CAPTURE_RETRY_MS = 1_000L
-    private const val HOME_ARCHIVE_CAPTURE_TIMEOUT_MS = 30_000L
+    private const val HOME_ARCHIVE_CAPTURE_TIMEOUT_MS = 150_000L
     private const val HOME_ARCHIVE_CAPTURE_PREFIX = "aiub_home_capture_"
-    private const val JS_HOME_ARCHIVE_READY =
-        "(function(){try{var d=document,b=d.body,t=(b&&b.innerText||'').toLowerCase();" +
-            "return d.readyState==='complete'&&!!b&&t.indexOf('registered courses')>=0&&t.indexOf('schedule')>=0&&" +
-            "!(d.querySelector('input[name=UserName]')&&d.querySelector('input[name=CaptchaInputText]'));" +
-            "}catch(e){return false}})()"
+    private const val CACHED_HOME_REFRESH_RETRY_MS = 350L
+    private const val CACHED_HOME_REFRESH_TIMEOUT_MS = 20_000L
+    private const val CACHED_HOME_ARCHIVE_SAVE_DELAY_MS = 900L
+    private const val CACHED_HOME_ARCHIVE_SAVE_RETRY_MS = 600L
+    private const val CACHED_HOME_ARCHIVE_PREFIX = "aiub_home_refresh_"
+    private val JS_HOME_ARCHIVE_READY = """
+        (function(){try{
+          var d=document,b=d.body,main=d.getElementById('main-content');
+          if(d.readyState!=='complete'||!b||!main)return false;
+          if(d.querySelector('input[name=UserName]')&&d.querySelector('input[name=CaptchaInputText]'))return false;
+          var state={};
+          try{state=JSON.parse(window.AiubAndroidBridge&&window.AiubAndroidBridge.getExtensionStateJson?window.AiubAndroidBridge.getExtensionStateJson():'{}')}catch(e){}
+          var enabled=state.extensionEnabled!==false,toggles=state.featureToggles||{};
+          var schedulePanel=null,registrationPanel=null;
+          Array.from(main.querySelectorAll('.panel-heading .panel-title')).forEach(function(title){
+            var text=(title.textContent||'').trim();
+            if(text==='Class Schedule')schedulePanel=title.closest('.panel');
+            if(text==='Registration')registrationPanel=title.closest('.panel');
+          });
+          if(!schedulePanel||!registrationPanel)return false;
+          var scheduleRoot=main.querySelector('#aiub-home-schedule-root');
+          var sourceSchedule= schedulePanel.querySelector('.scheduleTable');
+          var scheduleReady=!(enabled&&toggles.generalUI!==false)||
+            (window.__aiubScheduleMounted===true&&!!scheduleRoot&&!!scheduleRoot.querySelector('.aiub-schedule-header-row'))||
+            (!!sourceSchedule&&sourceSchedule.children.length>0);
+          var list=registrationPanel.querySelector('#divCourseList');
+          if(!list)return false;
+          var listText=String(list.innerText||list.textContent||'').trim().toLowerCase();
+          listText=listText.replace(new RegExp(String.fromCharCode(92)+'s+','g'),' ');
+          var hasCourseCards=!!list.querySelector('.StudentCourseList .panel.panel-primary');
+          var hasEmptyState=/no registered course|no course|no record|not registered/.test(listText);
+          var regEnabled=enabled&&toggles.registration!==false;
+          var registrationRoot=registrationPanel.querySelector('#aiub-home-registration-root');
+          var visibleRegistrationReady=!!registrationRoot&&(
+            !!registrationRoot.querySelector('.aiub-homereg-card')||
+            (registrationRoot.textContent||'').toLowerCase().indexOf('no registered courses found')>=0);
+          var hasRegistrationContent=hasCourseCards||hasEmptyState;
+          var registrationReady=regEnabled
+            ? window.__aiubHomeRegMounted===true&&visibleRegistrationReady&&hasRegistrationContent
+            : hasRegistrationContent;
+          if(regEnabled&&!visibleRegistrationReady&&hasRegistrationContent){
+            var waitStarted=Number(list.getAttribute('data-aiub-home-enhance-wait-start')||0);
+            if(!waitStarted){waitStarted=Date.now();list.setAttribute('data-aiub-home-enhance-wait-start',String(waitStarted));}
+            registrationReady=Date.now()-waitStarted>=7000;
+          }
+          return scheduleReady&&registrationReady;
+        }catch(e){return false}})()
+    """.trimIndent()
 
     private lateinit var appContext: Context
     @Volatile
@@ -199,6 +244,18 @@ object PortalWebSession {
     private var homeArchiveCaptureStartedAtMillis = 0L
     private var homeArchiveSaveInFlight = false
     private var pendingHomeArchiveCapture: Runnable? = null
+    private data class CachedHomeRefresh(
+        val snapshot: OfflineHomeSnapshot?,
+        val registration: HomeRegistrationRefresh?
+    )
+
+    private var pendingCachedHomeRefresh: CachedHomeRefresh? = null
+    private var cachedHomeRefreshGeneration = 0L
+    private var cachedHomeRefreshStartedAtMillis = 0L
+    private var pendingCachedHomeRefreshAttempt: Runnable? = null
+    private var pendingCachedHomeArchiveSave: Runnable? = null
+    private var cachedHomeArchiveSaveInFlight = false
+    private var cachedHomeRefreshNeedsArchiveSave = false
     private val homeArchiveHandler = Handler(Looper.getMainLooper())
 
     var preferences: AppPreferences? = null
@@ -1112,6 +1169,7 @@ object PortalWebSession {
             homeArchiveHandler.post { showOfflineHomeArchive(archivePath) }
             return
         }
+        if (offlineHomeMode && offlineArchiveLoadedPath != null) return
         offlineHomeMode = true
         cancelHomeArchiveCapture()
         errorText.value = null
@@ -1151,6 +1209,7 @@ object PortalWebSession {
         offlineHomeMode = false
         offlineArchiveLoadedPath = null
         cancelHomeArchiveCapture()
+        cancelCachedHomeRefresh(clearPayload = true)
         swipeRefreshLocked = false
         errorText.value = null
         loadFraction.value = 0.05f
@@ -1159,6 +1218,369 @@ object PortalWebSession {
         backAvailable.value = false
         forwardAvailable.value = false
         activeWebView?.loadUrl(initialUrl)
+    }
+
+    /** Applies authenticated refresh data to the currently displayed archive without navigating the WebView. */
+    fun applyCachedHomeRefresh(snapshot: OfflineHomeSnapshot?, registration: HomeRegistrationRefresh?) {
+        if (snapshot == null && registration == null) return
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            homeArchiveHandler.post { applyCachedHomeRefresh(snapshot, registration) }
+            return
+        }
+        val previousRefresh = pendingCachedHomeRefresh
+        val previousSnapshot = previousRefresh?.snapshot
+        val mergedSnapshot = when {
+            snapshot == null -> previousSnapshot
+            previousSnapshot == null -> snapshot
+            snapshot.lastSyncedAtMillis >= previousSnapshot.lastSyncedAtMillis -> snapshot
+            else -> previousSnapshot
+        }
+        pendingCachedHomeRefresh = CachedHomeRefresh(
+            snapshot = mergedSnapshot,
+            registration = registration ?: previousRefresh?.registration
+        )
+        cachedHomeRefreshGeneration += 1L
+        cachedHomeRefreshStartedAtMillis = System.currentTimeMillis()
+        if (offlineHomeMode && offlineArchiveLoadedPath != null) {
+            activeWebView?.let { view ->
+                scheduleCachedHomeRefreshAttempt(view, cachedHomeRefreshGeneration, 0L)
+            }
+        }
+    }
+
+    private fun scheduleCachedHomeRefreshAttempt(view: WebView, generation: Long, delayMillis: Long) {
+        if (generation != cachedHomeRefreshGeneration || !offlineHomeMode || offlineArchiveLoadedPath == null) return
+        pendingCachedHomeRefreshAttempt?.let(homeArchiveHandler::removeCallbacks)
+        val runnable = Runnable {
+            pendingCachedHomeRefreshAttempt = null
+            if (generation != cachedHomeRefreshGeneration || !offlineHomeMode ||
+                activeWebView !== view || offlineArchiveLoadedPath == null
+            ) return@Runnable
+            if (System.currentTimeMillis() - cachedHomeRefreshStartedAtMillis > CACHED_HOME_REFRESH_TIMEOUT_MS) {
+                pendingCachedHomeRefresh = null
+                return@Runnable
+            }
+            val refresh = pendingCachedHomeRefresh ?: return@Runnable
+            view.evaluateJavascript(buildCachedHomeRefreshJavascript(refresh)) { result ->
+                if (generation != cachedHomeRefreshGeneration || !offlineHomeMode || activeWebView !== view) {
+                    return@evaluateJavascript
+                }
+                when (result) {
+                    "true" -> {
+                        pendingCachedHomeRefresh = null
+                        cachedHomeRefreshNeedsArchiveSave = true
+                        scheduleCachedHomeArchiveSave(view, generation, CACHED_HOME_ARCHIVE_SAVE_DELAY_MS)
+                    }
+                    "false" -> {
+                        pendingCachedHomeRefresh = null
+                        if (cachedHomeRefreshNeedsArchiveSave) {
+                            scheduleCachedHomeArchiveSave(view, generation, CACHED_HOME_ARCHIVE_SAVE_DELAY_MS)
+                        }
+                    }
+                    else -> scheduleCachedHomeRefreshAttempt(view, generation, CACHED_HOME_REFRESH_RETRY_MS)
+                }
+            }
+        }
+        pendingCachedHomeRefreshAttempt = runnable
+        homeArchiveHandler.postDelayed(runnable, delayMillis.coerceAtLeast(0L))
+    }
+
+    private fun buildCachedHomeRefreshJavascript(refresh: CachedHomeRefresh): String {
+        val payload = JSONObject()
+        refresh.snapshot?.let { snapshot ->
+            payload.put("schedule", JSONObject().put("days", JSONArray().apply {
+                snapshot.datedSchedule.sortedBy { it.epochDay }.forEach { day ->
+                    put(JSONObject().apply {
+                        put("epochDay", day.epochDay)
+                        put("classes", JSONArray().apply {
+                            day.classes.forEach { course ->
+                                put(JSONObject().apply {
+                                    put("name", course.courseName)
+                                    put("href", course.href)
+                                    put("time", course.timeLabel)
+                                    put("startMinute", course.startMinute)
+                                    put("endMinute", course.endMinute)
+                                    put("room", course.room)
+                                })
+                            }
+                        })
+                    })
+                }
+            }))
+        }
+        refresh.registration?.let { registration ->
+            payload.put("registration", JSONObject().apply {
+                put("selectedValue", registration.selectedSemesterValue)
+                put("courseListHtml", registration.courseListHtml)
+                put("options", JSONArray().apply {
+                    registration.semesterOptions.forEach { option ->
+                        put(JSONObject().put("value", option.value).put("label", option.label))
+                    }
+                })
+            })
+        }
+
+        return """
+            (function(p){try{
+              var changed=false;
+              if(p.schedule){
+                if(typeof window.__aiubApplyHomeScheduleRefresh==='function'){
+                  var scheduleChanged=window.__aiubApplyHomeScheduleRefresh(p.schedule);
+                  if(scheduleChanged===null)return null;
+                  changed=!!scheduleChanged||changed;
+                }else{
+                  var scheduleRoot=document.querySelector('#aiub-home-schedule-root');
+                  if(!scheduleRoot){
+                    var existingDay=document.querySelector('.aiub-schedule-day');
+                    if(existingDay){var scheduleBody=existingDay.closest('.panel-body');scheduleRoot=scheduleBody&&scheduleBody.firstElementChild;}
+                  }
+                  var signature=JSON.stringify(p.schedule.days||[]);
+                  if(scheduleRoot){
+                    if(scheduleRoot.getAttribute('data-aiub-home-refresh-signature')!==signature){
+                      var scheduleHeader=scheduleRoot.querySelector('.aiub-schedule-header-row');
+                      if(!scheduleHeader)return null;
+                      var child=scheduleHeader.nextElementSibling;
+                      while(child){var oldChild=child;child=child.nextElementSibling;oldChild.remove();}
+                      var totalClasses=0;
+                      (p.schedule.days||[]).forEach(function(day){totalClasses+=(day.classes||[]).length;});
+                      var countLabel=scheduleHeader.querySelector(':scope > span');
+                      if(countLabel)countLabel.textContent=totalClasses+(totalClasses===1?' class':' classes');
+                      (p.schedule.days||[]).forEach(function(day){
+                        var date=new Date(1970,0,1+Number(day.epochDay));date.setHours(0,0,0,0);
+                        var today=new Date();today.setHours(0,0,0,0);
+                        var tomorrow=new Date(today);tomorrow.setDate(tomorrow.getDate()+1);
+                        var isToday=date.getTime()===today.getTime(),isTomorrow=date.getTime()===tomorrow.getTime();
+                        var label=isToday?'Today':isTomorrow?'Tomorrow':String(date.getDate()).padStart(2,'0')+'-'+
+                          ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][date.getMonth()]+'-'+date.getFullYear();
+                        var section=document.createElement('div');section.className='aiub-schedule-day';
+                        section.style.cssText='margin-bottom:22px;border-radius:16px;overflow:hidden;border:1.5px solid var(--aiub-border,#e2e8f0);box-shadow:0 2px 8px rgba(0,0,0,.04)';
+                        var dayHead=document.createElement('div');dayHead.className='aiub-schedule-day-head';
+                        dayHead.style.cssText='padding:14px 18px 12px;background:transparent;border-bottom:1.5px solid var(--aiub-border,#e2e8f0);display:flex;align-items:center;gap:10px';
+                        var dayLabel=document.createElement('span');dayLabel.className='aiub-schedule-day-label';dayLabel.textContent=label;
+                        dayLabel.style.cssText='font-size:17px;font-weight:700;color:var(--aiub-heading-alt,#374151);flex:1;text-transform:capitalize';dayHead.appendChild(dayLabel);
+                        if(isToday||isTomorrow){var dayBadge=document.createElement('span');dayBadge.textContent=isToday?'Today':'Tomorrow';
+                          dayBadge.style.cssText='font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:'+(isToday?'#eef2ff':'#f5f3ff')+';color:'+(isToday?'#4f46e5':'#7c3aed')+';border:1px solid '+(isToday?'#c7d2fe':'#ddd6fe');dayHead.appendChild(dayBadge);}
+                        section.appendChild(dayHead);
+                        var dayBody=document.createElement('div');dayBody.className='aiub-schedule-day-body';
+                        dayBody.style.cssText='padding:14px 16px 16px;display:flex;flex-wrap:wrap;gap:12px;background:'+(isToday?'linear-gradient(160deg,#f8faff 0%,#f0f4ff 100%)':'linear-gradient(160deg,#fafafa 0%,#f8fafc 100%)');
+                        (day.classes||[]).forEach(function(course){
+                          var card=document.createElement('div');card.style.cssText='flex:1 1 230px;min-width:min(100%,230px);padding:14px;border-radius:12px;background:#fff;border:1px solid #dbeafe;box-shadow:0 2px 8px rgba(0,0,0,.05)';
+                          var name=document.createElement('div');name.style.cssText='font-weight:700;font-size:14px;line-height:1.45;margin-bottom:10px;color:var(--aiub-text,#0f172a)';
+                          var safeHref='#';try{var parsedHref=new URL(String(course.href||'#'),'https://portal.aiub.edu');if(parsedHref.protocol==='https:'&&parsedHref.hostname==='portal.aiub.edu')safeHref=parsedHref.href;}catch(e){}
+                          var link=document.createElement('a');link.href=safeHref;link.textContent=String(course.name||'');link.style.cssText='color:var(--aiub-heading,#1e3a8a);text-decoration:none';name.appendChild(link);card.appendChild(name);
+                          var time=document.createElement('div');time.textContent='Time: '+String(course.time||'');time.style.cssText='font-size:13px;margin-bottom:5px;color:var(--aiub-text-body,#374151)';card.appendChild(time);
+                          var room=document.createElement('div');room.textContent='Room: '+String(course.room||'');room.style.cssText='font-size:13px;color:var(--aiub-text-body,#374151)';card.appendChild(room);
+                          dayBody.appendChild(card);
+                        });
+                        section.appendChild(dayBody);scheduleRoot.appendChild(section);
+                      });
+                      scheduleRoot.setAttribute('data-aiub-home-refresh-signature',signature);
+                      changed=true;
+                    }
+                  }else{
+                    var table=document.querySelector('.scheduleTable');
+                    if(!table)return null;
+                    if(table.getAttribute('data-aiub-home-refresh-signature')!==signature){
+                      var fragment=document.createDocumentFragment();
+                      (p.schedule.days||[]).forEach(function(day){
+                        var date=new Date(1970,0,1+Number(day.epochDay));
+                        var today=new Date();today.setHours(0,0,0,0);
+                        var tomorrow=new Date(today);tomorrow.setDate(tomorrow.getDate()+1);
+                        var dateOnly=new Date(date);dateOnly.setHours(0,0,0,0);
+                        var dayLabel=dateOnly.getTime()===today.getTime()?'Today':dateOnly.getTime()===tomorrow.getTime()?'Tomorrow':
+                          String(date.getDate()).padStart(2,'0')+'-'+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][date.getMonth()]+'-'+date.getFullYear();
+                        var row=document.createElement('div');row.className='row';
+                        var dateCol=document.createElement('div');dateCol.className='col-md-2 col-xs-12';
+                        var label=document.createElement('label');label.textContent=dayLabel;dateCol.appendChild(label);
+                        var classCol=document.createElement('div');classCol.className='col-md-10 col-xs-12';
+                        (day.classes||[]).forEach(function(course){
+                          var item=document.createElement('div');item.className='col-md-6';
+                          var link=document.createElement('a');link.href=course.href||'#';link.textContent=course.name||'';item.appendChild(link);
+                          var details=document.createElement('div');details.appendChild(document.createTextNode('Time: '));
+                          var time=document.createElement('label');time.textContent=course.time||'';details.appendChild(time);
+                          details.appendChild(document.createTextNode(' Room: '));
+                          var room=document.createElement('label');room.textContent=course.room||'';details.appendChild(room);
+                          item.appendChild(details);classCol.appendChild(item);
+                        });
+                        row.appendChild(dateCol);row.appendChild(classCol);fragment.appendChild(row);
+                      });
+                      table.replaceChildren(fragment);
+                      table.setAttribute('data-aiub-home-refresh-signature',signature);
+                      changed=true;
+                    }
+                  }
+                }
+              }
+              if(p.registration){
+                if(typeof window.__aiubApplyHomeRegistrationRefresh==='function'){
+                  var registrationChanged=window.__aiubApplyHomeRegistrationRefresh(p.registration);
+                  if(registrationChanged===null)return null;
+                  changed=!!registrationChanged||changed;
+                }else{
+                  var select=document.querySelector('#SemesterDropDown');
+                  var list=document.querySelector('#divCourseList');
+                  if(!list)return null;
+                  var incoming=document.createElement('div');incoming.innerHTML=p.registration.courseListHtml||'';
+                  var incomingCourses=Array.from(incoming.querySelectorAll('.StudentCourseList .panel.panel-primary'));
+                  var emptyText=(incoming.innerText||incoming.textContent||'').toLowerCase();
+                  if(!incomingCourses.length&&!/no registered course|no course|no record|not registered/.test(emptyText))return null;
+                  var nextOptions=(p.registration.options||[]).map(function(item){return [String(item.value||''),String(item.label||'')]});
+                  var previous=JSON.stringify({
+                    html:list.innerHTML,
+                    options:select?Array.from(select.options).map(function(o){return [o.value,o.textContent.trim()]}):[],
+                    selected:select?select.value:''
+                  });
+                  var next=JSON.stringify({html:incoming.innerHTML,options:nextOptions,selected:String(p.registration.selectedValue||'')});
+                  if(previous!==next){
+                    var registrationBody=list.closest('.panel-body');
+                    if(registrationBody){
+                      registrationBody.style.setProperty('overflow','visible','important');
+                      registrationBody.style.setProperty('height','auto','important');
+                      registrationBody.style.setProperty('max-height','none','important');
+                    }
+                    list.style.setProperty('height','auto','important');
+                    list.style.setProperty('max-height','none','important');
+                    list.style.setProperty('overflow','visible','important');
+                    list.innerHTML=incoming.innerHTML;
+                    if(select){
+                      select.replaceChildren();
+                      (p.registration.options||[]).forEach(function(item){
+                        var option=document.createElement('option');option.value=String(item.value||'');option.textContent=String(item.label||'');
+                        option.selected=option.value===String(p.registration.selectedValue||'');select.appendChild(option);
+                      });
+                      if(p.registration.selectedValue)select.value=String(p.registration.selectedValue);
+                    }
+
+                    var root=document.querySelector('#aiub-home-registration-root');
+                    if(!root){
+                      var visibleCard=document.querySelector('.aiub-homereg-card');
+                      var visiblePanelBody=visibleCard&&visibleCard.closest('.panel-body');
+                      if(visiblePanelBody)root=Array.from(visiblePanelBody.children).find(function(child){return child.querySelector('.aiub-homereg-header-row')})||null;
+                    }
+                    if(root){
+                      var header=root.querySelector('.aiub-homereg-header-row');
+                      var nextNode=header?header.nextElementSibling:root.firstElementChild;
+                      while(nextNode){var removeNode=nextNode;nextNode=nextNode.nextElementSibling;removeNode.remove();}
+                      var courses=incomingCourses.map(function(course){
+                        var body=course.querySelector('.panel-body'),footer=course.querySelector('.panel-footer');
+                        var nameNode=body&&Array.from(body.childNodes).find(function(node){return node.nodeType===3&&node.textContent.trim()});
+                        var labels=body?Array.from(body.querySelectorAll('.label')).map(function(label){
+                          return {text:label.textContent.trim(),type:label.classList.contains('label-success')?'success':label.classList.contains('label-danger')?'danger':'info'};
+                        }):[];
+                        var result=body?Array.from(body.querySelectorAll(':scope > div')).find(function(div){return div.textContent.includes('Result')}):null;
+                        var links=footer?Array.from(footer.querySelectorAll('a')).map(function(link){return {text:link.textContent.trim(),href:link.getAttribute('href')||'#'}}):[];
+                        return {name:nameNode?nameNode.textContent.trim():'',labels:labels,result:result?result.textContent.trim():'',links:links,
+                          dropped:labels.some(function(label){return label.text.toLowerCase().indexOf('drop')>=0})};
+                      });
+                      var activeCount=courses.filter(function(course){return !course.dropped}).length;
+                      var droppedCount=courses.length-activeCount;
+                      var totalPill=root.querySelector('.aiub-homereg-stat-pill.is-total');
+                      var activePill=root.querySelector('.aiub-homereg-stat-pill.is-active');
+                      var droppedPill=root.querySelector('.aiub-homereg-stat-pill.is-drop');
+                      if(totalPill)totalPill.textContent=courses.length+' total';
+                      if(activePill){activePill.textContent=activeCount+' active';activePill.style.display=activeCount?'':'none';}
+                      if(droppedPill){droppedPill.textContent=droppedCount+' dropped';droppedPill.style.display=droppedCount?'':'none';}
+                      var grid=document.createElement('div');
+                      grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px';
+                      if(!courses.length){
+                        var empty=document.createElement('div');empty.textContent='No registered courses found.';
+                        empty.style.cssText='text-align:center;padding:32px 0;color:#94a3b8;font-size:13px';grid.appendChild(empty);
+                      }
+                      courses.forEach(function(course,index){
+                        var dropped=course.dropped;
+                        var border=dropped?'#d1d5db':'#dbeafe';
+                        var card=document.createElement('div');card.className='aiub-homereg-card';
+                        card.style.cssText='background:'+(dropped?'linear-gradient(145deg,#f5f5f5,#eeeeee,#e8e8e8)':'linear-gradient(180deg,#f8fafc 0%,#eef2ff 100%)')+
+                          ';border:1.5px solid '+border+';border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 8px rgba(0,0,0,.05);opacity:'+(dropped?'.72':'1');
+                        var stripe=document.createElement('div');stripe.style.cssText='height:3px;background:'+(dropped?'linear-gradient(90deg,#9ca3af,#6b7280)':'linear-gradient(90deg,#2563eb,#60a5fa)')+';flex-shrink:0';card.appendChild(stripe);
+                        var content=document.createElement('div');content.style.cssText='padding:13px 15px;flex:1';
+                        if(course.name){var title=document.createElement('div');title.className='aiub-course-title';title.textContent=course.name;
+                          title.style.cssText='font-weight:700;font-size:13px;line-height:1.45;margin-bottom:8px;color:var(--aiub-text,#0f172a)';content.appendChild(title);}
+                        if(course.result){var result=document.createElement('div');result.textContent=course.result;
+                          result.style.cssText='font-size:11px;color:#64748b;margin-bottom:8px';content.appendChild(result);}
+                        if(course.labels.length){var badgeRow=document.createElement('div');badgeRow.style.cssText='display:flex;flex-wrap:wrap;gap:5px';
+                          course.labels.forEach(function(label){var badge=document.createElement('span');badge.className='aiub-homereg-badge is-'+label.type;badge.textContent=label.text;
+                            badge.style.cssText='display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;background:'+(label.type==='success'?'#f0fdf4':label.type==='danger'?'#fff1f2':'#eff6ff')+
+                              ';color:'+(label.type==='success'?'#166534':label.type==='danger'?'#be123c':'#1d4ed8')+';border:1px solid '+(label.type==='success'?'#bbf7d0':label.type==='danger'?'#fecdd3':'#bfdbfe');badgeRow.appendChild(badge);});
+                          content.appendChild(badgeRow);}
+                        card.appendChild(content);
+                        if(course.links.length){var footer=document.createElement('div');footer.className='aiub-homereg-card-footer';footer.style.cssText='display:flex;flex-wrap:wrap;gap:3px 10px;padding:9px 15px;background:rgba(255,255,255,.55);border-top:1px solid '+border;
+                          course.links.forEach(function(link){var anchor=document.createElement('a');anchor.textContent=link.text;anchor.href=link.href;anchor.style.cssText='font-size:11px;font-weight:600;color:var(--aiub-heading-alt,#1e3a5f);text-decoration:none';footer.appendChild(anchor);});card.appendChild(footer);}
+                        grid.appendChild(card);
+                      });
+                      root.appendChild(grid);
+                      var visibleSelect=root.querySelector('.aiub-homereg-select');
+                      if(visibleSelect){
+                        visibleSelect.replaceChildren();
+                        (p.registration.options||[]).forEach(function(item){var option=document.createElement('option');option.value=String(item.value||'');option.textContent=String(item.label||'');visibleSelect.appendChild(option);});
+                        if(p.registration.selectedValue)visibleSelect.value=String(p.registration.selectedValue);
+                      }
+                    }
+                    changed=true;
+                  }
+                }
+              }
+              return changed;
+            }catch(e){return null}})($payload)
+        """.trimIndent()
+    }
+
+    private fun scheduleCachedHomeArchiveSave(view: WebView, generation: Long, delayMillis: Long) {
+        if (generation != cachedHomeRefreshGeneration || !offlineHomeMode || activeWebView !== view) return
+        pendingCachedHomeArchiveSave?.let(homeArchiveHandler::removeCallbacks)
+        val runnable = Runnable {
+            pendingCachedHomeArchiveSave = null
+            saveRefreshedCachedHomeArchive(view, generation)
+        }
+        pendingCachedHomeArchiveSave = runnable
+        homeArchiveHandler.postDelayed(runnable, delayMillis.coerceAtLeast(0L))
+    }
+
+    private fun saveRefreshedCachedHomeArchive(view: WebView, generation: Long) {
+        if (generation != cachedHomeRefreshGeneration || !offlineHomeMode || activeWebView !== view) return
+        if (cachedHomeArchiveSaveInFlight) {
+            scheduleCachedHomeArchiveSave(view, generation, CACHED_HOME_ARCHIVE_SAVE_RETRY_MS)
+            return
+        }
+        val target = runCatching {
+            File.createTempFile(CACHED_HOME_ARCHIVE_PREFIX, ".mht", appContext.cacheDir)
+        }.getOrNull() ?: return
+        cachedHomeArchiveSaveInFlight = true
+        try {
+            view.saveWebArchive(target.absolutePath, false) { savedPath ->
+                homeArchiveHandler.post {
+                    cachedHomeArchiveSaveInFlight = false
+                    val archive = savedPath?.takeIf { it.isNotBlank() }?.let(::File) ?: target
+                    if (generation == cachedHomeRefreshGeneration && offlineHomeMode &&
+                        activeWebView === view && archive.isFile && archive.length() > 0L
+                    ) {
+                        if (archive.absolutePath != target.absolutePath) target.delete()
+                        cachedHomeRefreshNeedsArchiveSave = false
+                        val callback = onHomeArchiveSaved
+                        if (callback != null) callback(archive) else archive.delete()
+                    } else {
+                        archive.delete()
+                        if (target.absolutePath != archive.absolutePath) target.delete()
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            cachedHomeArchiveSaveInFlight = false
+            target.delete()
+        }
+    }
+
+    private fun cancelCachedHomeRefresh(clearPayload: Boolean) {
+        cachedHomeRefreshGeneration += 1L
+        pendingCachedHomeRefreshAttempt?.let(homeArchiveHandler::removeCallbacks)
+        pendingCachedHomeRefreshAttempt = null
+        pendingCachedHomeArchiveSave?.let(homeArchiveHandler::removeCallbacks)
+        pendingCachedHomeArchiveSave = null
+        cachedHomeRefreshStartedAtMillis = 0L
+        if (clearPayload) {
+            pendingCachedHomeRefresh = null
+            cachedHomeRefreshNeedsArchiveSave = false
+        }
     }
 
     private fun cancelHomeArchiveCapture() {
@@ -1307,17 +1729,27 @@ object PortalWebSession {
             "if(document.documentElement)document.documentElement.scrollLeft=0;" +
             "}catch(e){}})();"
 
-    private fun jsFallbackInjector(url: String?): String {
+    private fun jsFallbackInjector(url: String?, forcePlusEntry: Boolean = false): String {
         val path = runCatching { if (url != null) Uri.parse(url).path?.lowercase().orEmpty() else "" }.getOrDefault("")
         if (path.contains("/print")) return JS_PRINT_ADAPTER
         val extCode = if (isPlusEnabled && path.startsWith("/student")) {
-            "if(!window.__aiubPlusEntryLoaded&&!document.getElementById('aiub-plus-js')){" +
+            if (forcePlusEntry) {
                 "var h=document.head||document.documentElement;" +
-                "if(!document.getElementById('aiub-plus-css')){" +
-                "var l=document.createElement('link');l.id='aiub-plus-css';l.rel='stylesheet';" +
-                "l.href='https://portal.aiub.edu/__aiub_plus_assets__/aiub_plus.css';h.appendChild(l);}" +
-                "var s=document.createElement('script');s.id='aiub-plus-js';" +
-                "s.src='https://portal.aiub.edu/__aiub_plus_assets__/aiub_plus.js';h.appendChild(s);}"
+                    "if(!document.getElementById('aiub-plus-css')){" +
+                    "var l=document.createElement('link');l.id='aiub-plus-css';l.rel='stylesheet';" +
+                    "l.href='https://portal.aiub.edu/__aiub_plus_assets__/aiub_plus.css';h.appendChild(l);}" +
+                    "if(!window.__aiubPlusEntryLoaded){var old=document.getElementById('aiub-plus-js');if(old)old.remove();" +
+                    "var s=document.createElement('script');s.id='aiub-plus-js';" +
+                    "s.src='https://portal.aiub.edu/__aiub_plus_assets__/aiub_plus.js';h.appendChild(s);}"
+            } else {
+                "if(!window.__aiubPlusEntryLoaded&&!document.getElementById('aiub-plus-js')){" +
+                    "var h=document.head||document.documentElement;" +
+                    "if(!document.getElementById('aiub-plus-css')){" +
+                    "var l=document.createElement('link');l.id='aiub-plus-css';l.rel='stylesheet';" +
+                    "l.href='https://portal.aiub.edu/__aiub_plus_assets__/aiub_plus.css';h.appendChild(l);}" +
+                    "var s=document.createElement('script');s.id='aiub-plus-js';" +
+                    "s.src='https://portal.aiub.edu/__aiub_plus_assets__/aiub_plus.js';h.appendChild(s);}"
+            }
         } else ""
         return "(function(){try{$JS_FIX_VIEWPORT$extCode}catch(e){}})();"
     }
@@ -1596,7 +2028,12 @@ object PortalWebSession {
                 forwardAvailable.value = !offlineHomeMode && view.canGoForward()
                 if (offlineHomeMode) activeUrl.value = OFFLINE_HOME_PAGE_URL
                 if (darkThemeActive) view.evaluateJavascript(jsEnableDarkTheme(), null)
-                if (!offlineHomeMode) {
+                if (offlineHomeMode) {
+                    view.evaluateJavascript(jsFallbackInjector(OFFLINE_HOME_PAGE_URL, forcePlusEntry = true), null)
+                    if (pendingCachedHomeRefresh != null) {
+                        scheduleCachedHomeRefreshAttempt(view, cachedHomeRefreshGeneration, CACHED_HOME_REFRESH_RETRY_MS)
+                    }
+                } else {
                     view.evaluateJavascript(jsFallbackInjector(url), null)
                     verifySessionStillActive()
                     if (isPortalHomeArchiveUrl(url)) scheduleHomeArchiveCapture(view, url)
@@ -1761,6 +2198,7 @@ object PortalWebSession {
             stopRegistrationHelperInternal("Stopped because the portal session ended. Completed selections were left in place.")
         }
         cancelHomeArchiveCapture()
+        cancelCachedHomeRefresh(clearPayload = true)
         offlineHomeMode = false
         offlineArchiveLoadedPath = null
         activeWebView?.let {
@@ -1804,6 +2242,36 @@ fun hasPdfExtension(url: String?): Boolean {
 
 fun isHomeDashboardUrl(url: String): Boolean {
     val path = runCatching { Uri.parse(url).path?.lowercase()?.trimEnd('/').orEmpty() }.getOrDefault("")
+    return path.isEmpty() ||
+        path == "/student" ||
+        path == "/student/home" ||
+        path.startsWith("/student/home/index")
+}
+
+fun resolveSectionTitle(url: String, fallbackTitle: String): String {
+    val path = runCatching { Uri.parse(url).path?.lowercase()?.trimEnd('/').orEmpty() }.getOrDefault("")
+    return when {
+        path.startsWith("/student/course") -> "Courses & Results"
+        path.startsWith("/student/gradereport/bycurriculum") -> "Grades by Curriculum"
+        path.startsWith("/student/gradereport") -> "Grade Report"
+        path.startsWith("/student/accounts") -> "Financials"
+        path.startsWith("/student/payment") -> "Payment History"
+        path.startsWith("/student/adrop") -> "Drop Application"
+        path.startsWith("/student/curriculum") -> "Curriculum"
+        path.startsWith("/student/examroutineschedule") -> "Exam Routine"
+        path.startsWith("/student/section/offered") -> "Offered Courses"
+        path.startsWith("/student/registration") || path.startsWith("/student/home/registration") -> "Registration"
+        path.startsWith("/student/home/profile") -> "My Profile"
+        path.startsWith("/student/home/classschedule") -> "Class Schedule"
+        path.startsWith("/student/credential/changepassword") -> "Change Password"
+        else -> fallbackTitle
+            .removeSuffix(" - AIUB Portal")
+            .removeSuffix(" | AIUB Portal")
+            .trim()
+            .ifBlank { "Aiub Portal" }
+    }
+}
+   val path = runCatching { Uri.parse(url).path?.lowercase()?.trimEnd('/').orEmpty() }.getOrDefault("")
     return path.isEmpty() ||
         path == "/student" ||
         path == "/student/home" ||
