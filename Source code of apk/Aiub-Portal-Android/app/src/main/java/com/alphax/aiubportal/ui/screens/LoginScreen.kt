@@ -40,7 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -70,10 +69,10 @@ import com.alphax.aiubportal.ui.components.rememberHapticController
 import kotlinx.coroutines.launch
 
 @Composable
-fun LoginScreen(vm: PortalViewModel, onUseOffline: (() -> Unit)? = null) {
+fun LoginScreen(vm: PortalViewModel) {
     val authState by vm.authenticator.authState.collectAsState()
     val settings by vm.settings.collectAsState()
-    val offlineSnapshot by vm.offlineSnapshot.collectAsState()
+    val silentAutoSignIn by vm.silentAutoSignIn.collectAsState()
     val haptics = rememberHapticController()
     val scope = rememberCoroutineScope()
 
@@ -85,7 +84,10 @@ fun LoginScreen(vm: PortalViewModel, onUseOffline: (() -> Unit)? = null) {
 
     LaunchedEffect(Unit) { vm.attemptAutoSignIn() }
 
-    val busy = authState is PortalAuthState.Busy
+    val displayedAuthState = if (
+        silentAutoSignIn && authState !is PortalAuthState.ChallengeRequired
+    ) PortalAuthState.Idle else authState
+    val busy = displayedAuthState is PortalAuthState.Busy
     val challenge = authState as? PortalAuthState.ChallengeRequired
 
     Column(
@@ -218,7 +220,7 @@ fun LoginScreen(vm: PortalViewModel, onUseOffline: (() -> Unit)? = null) {
         }
 
         AnimatedContent(
-            targetState = authState,
+            targetState = displayedAuthState,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "authFeedback"
         ) { current ->
@@ -269,18 +271,6 @@ fun LoginScreen(vm: PortalViewModel, onUseOffline: (() -> Unit)? = null) {
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Log In", style = MaterialTheme.typography.titleMedium)
-                }
-
-                if (onUseOffline != null && offlineSnapshot != null) {
-                    TextButton(
-                        onClick = {
-                            haptics.tick()
-                            onUseOffline()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Use offline home")
-                    }
                 }
 
                 Spacer(Modifier.height(16.dp))

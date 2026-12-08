@@ -37,27 +37,3 @@ data class OfflineHomeSnapshot(
         return classes.sortedWith(compareBy<CourseScheduleItem> { it.startMinute }.thenBy { it.courseName })
     }
 }
-
-enum class OfflineLoginPhase {
-    IDLE,
-    SIGNING_IN,
-    RETRY_AVAILABLE,
-    LOGIN_AVAILABLE,
-    SUCCESS
-}
-
-data class OfflineLoginUiState(
-    val phase: OfflineLoginPhase = OfflineLoginPhase.IDLE,
-    val manualRetriesUsed: Int = 0,
-    val message: String? = null
-)
-
-object OfflineLoginRetryPolicy {
-    const val MAX_MANUAL_RETRIES = 2
-
-    fun phaseAfterFailure(manualRetriesUsed: Int): OfflineLoginPhase =
-        if (manualRetriesUsed >= MAX_MANUAL_RETRIES) OfflineLoginPhase.LOGIN_AVAILABLE
-        else OfflineLoginPhase.RETRY_AVAILABLE
-
-    fun canRetry(manualRetriesUsed: Int): Boolean = manualRetriesUsed < MAX_MANUAL_RETRIES
-}

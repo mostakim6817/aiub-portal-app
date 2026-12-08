@@ -17,9 +17,6 @@ import com.alphax.aiubportal.core.offline.OfflineHomeAccountPolicy
 import com.alphax.aiubportal.core.offline.OfflineHomeCacheRepository
 import com.alphax.aiubportal.core.offline.OfflineHomeCacheStore
 import com.alphax.aiubportal.core.offline.OfflineHomeSnapshot
-import com.alphax.aiubportal.core.offline.OfflineLoginPhase
-import com.alphax.aiubportal.core.offline.OfflineLoginRetryPolicy
-import com.alphax.aiubportal.core.offline.OfflineLoginUiState
 import com.alphax.aiubportal.core.offline.StudentHomeSnapshotService
 import com.alphax.aiubportal.core.registration.RegistrationHelperConfigParser
 import com.alphax.aiubportal.core.registration.RegistrationHelperValidation
@@ -29,7 +26,8 @@ import com.alphax.aiubportal.ui.portal.PortalWebSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,11 +45,8 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private val _offlineSnapshot = MutableStateFlow(loadCurrentAccountCache())
     val offlineSnapshot: StateFlow<OfflineHomeSnapshot?> = _offlineSnapshot
 
-    private val _offlineLoginUi = MutableStateFlow(OfflineLoginUiState())
-    val offlineLoginUi: StateFlow<OfflineLoginUiState> = _offlineLoginUi
-
-    private val _loginScreenRequested = MutableStateFlow(false)
-    val loginScreenRequested: StateFlow<Boolean> = _loginScreenRequested
+    private val _silentAutoSignIn = MutableStateFlow(false)
+    val silentAutoSignIn: StateFlow<Boolean> = _silentAutoSignIn
 
     private val _settings = MutableStateFlow(loadSettingsFromPrefs())
     val settings: StateFlow<PortalSettings> = _settings
@@ -70,8 +65,6 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private var cachedLoginJob: Job? = null
     private var loginJob: Job? = null
     private var cacheSyncJob: Job? = null
-    private var successIconJob: Job? = null
-    private var manualRetriesUsed = 0
     private var pendingCredentialAction: PendingCredentialAction? = null
 
     init {
@@ -83,10 +76,8 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                 when (state) {
                     PortalAuthState.Authenticated -> handleAuthenticationSuccess()
                     is PortalAuthState.ChallengeRequired -> {
-                        if (_offlineSnapshot.value != null && _offlineLoginUi.value.phase == OfflineLoginPhase.SIGNING_IN) {
-                            // A captcha cannot be solved invisibly. Bring the existing login UI forward.
-                            _loginScreenRequested.value = true
-                        }
+                        // A captcha needs the existing login UI; all other automatic auth stays quiet.
+                        _silentAutoSignIn.value = false
                     }
                     else -> Unit
                 }
@@ -117,7 +108,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         userSignedOutManually = false
-        _loginScreenRequested.value = false
+        _silentAutoSignIn.value = false
         val authenticatedId = authenticator.signedInUser.trim()
         val previousSnapshot = _offlineSnapshot.value
         if (previousSnapshot != null &&
@@ -144,17 +135,6 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun showSuccessIndicator() {
-        successIconJob?.cancel()
-        _offlineLoginUi.value = OfflineLoginUiState(phase = OfflineLoginPhase.SUCCESS)
-        successIconJob = viewModelScope.launch {
-            delay(SUCCESS_ICON_DURATION_MILLIS)
-            if (_offlineLoginUi.value.phase == OfflineLoginPhase.SUCCESS) {
-                _offlineLoginUi.value = OfflineLoginUiState()
-            }
-        }
-    }
-
     private fun refreshProfileAndOfflineCache() {
         val signedInUser = authenticator.signedInUser.trim()
         if (signedInUser.isEmpty()) return
@@ -162,20 +142,46 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         cacheSyncJob?.cancel()
         val generationAtStart = offlineCacheGeneration
         cacheSyncJob = viewModelScope.launch {
-            val updatedSnapshot = try {
-                withContext(Dispatchers.IO) { StudentHomeSnapshotService.load(signedInUser) }
+            val (liveProfile, updatedSnapshot) = try {
+                withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        val profileRequest = async {
+                            try {
+                                StudentProfileService.loadCurrentProfile()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        }
+                        val homeRequest = async {
+                            try {
+                                StudentHomeSnapshotService.load(signedInUser)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        }
+                        profileRequest.await() to homeRequest.await()
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
-                null
+                null to null
             }
+
+            val accountStillCurrent = authenticator.signedInUser.trim().equals(signedInUser, ignoreCase = true)
+            if (generationAtStart != offlineCacheGeneration || userSignedOutManually || !accountStillCurrent) return@launch
+            liveProfile?.let { _profile.value = it }
 
             if (updatedSnapshot != null) {
                 val saved = try {
                     withContext(Dispatchers.IO) {
                         synchronized(cacheLifecycleLock) {
                             if (generationAtStart != offlineCacheGeneration || userSignedOutManually ||
-                                authenticator.signedInUser.trim() != signedInUser
+                                !authenticator.signedInUser.trim().equals(signedInUser, ignoreCase = true)
                             ) {
                                 false
                             } else {
@@ -189,131 +195,44 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (_: Throwable) {
                     false
                 }
-                val accountStillCurrent = authenticator.signedInUser.trim().equals(signedInUser, ignoreCase = true)
-                if (generationAtStart == offlineCacheGeneration && !userSignedOutManually && accountStillCurrent) {
-                    _profile.value = cachedProfile(updatedSnapshot)
-                    if (saved) {
-                        _offlineSnapshot.value = updatedSnapshot
-                        showSuccessIndicator()
-                    }
-                }
-            } else if (generationAtStart == offlineCacheGeneration && !userSignedOutManually) {
-                val liveProfile = try {
-                    withContext(Dispatchers.IO) {
-                        com.alphax.aiubportal.core.profile.StudentProfileService.loadCurrentProfile()
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Throwable) {
-                    null
-                }
-                if (generationAtStart == offlineCacheGeneration && !userSignedOutManually &&
+                if (saved && generationAtStart == offlineCacheGeneration && !userSignedOutManually &&
                     authenticator.signedInUser.trim().equals(signedInUser, ignoreCase = true)
                 ) {
-                    _profile.value = liveProfile
+                    _offlineSnapshot.value = updatedSnapshot
                 }
             }
         }
     }
 
     private fun startCachedReauthentication() {
-        if (_offlineSnapshot.value == null) return
-        manualRetriesUsed = 0
-
-        if (!preferences.autoSignIn || !preferences.hasSavedLogin || preferences.savedUserId.isBlank()) {
-            _offlineLoginUi.value = OfflineLoginUiState(
-                phase = OfflineLoginPhase.LOGIN_AVAILABLE,
-                message = "Offline home is available. Sign in to connect to the portal."
-            )
-            return
-        }
-
-        if (!hasInternetConnection()) {
-            _offlineLoginUi.value = OfflineLoginUiState(
-                phase = OfflineLoginPhase.RETRY_AVAILABLE,
-                message = "No internet connection. Your saved home data is still available."
-            )
-            return
-        }
+        if (_offlineSnapshot.value == null ||
+            !preferences.autoSignIn ||
+            !preferences.hasSavedLogin ||
+            preferences.savedUserId.isBlank()
+        ) return
         launchCachedLoginAttempt()
     }
 
     private fun launchCachedLoginAttempt() {
-        if (cachedLoginJob?.isActive == true || authenticator.authState.value is PortalAuthState.Authenticated) return
-        if (!preferences.hasSavedLogin || preferences.savedUserId.isBlank()) {
-            _offlineLoginUi.value = OfflineLoginUiState(
-                phase = OfflineLoginPhase.LOGIN_AVAILABLE,
-                manualRetriesUsed = manualRetriesUsed,
-                message = "Sign in to connect to the portal."
-            )
-            return
-        }
-        if (!hasInternetConnection()) {
-            _offlineLoginUi.value = OfflineLoginUiState(
-                phase = OfflineLoginPhase.RETRY_AVAILABLE,
-                manualRetriesUsed = manualRetriesUsed,
-                message = "No internet connection. Tap retry when you are online."
-            )
-            return
-        }
+        if (cachedLoginJob?.isActive == true ||
+            authenticator.authState.value is PortalAuthState.Authenticated ||
+            !preferences.hasSavedLogin ||
+            preferences.savedUserId.isBlank() ||
+            !hasInternetConnection()
+        ) return
 
         val studentId = preferences.savedUserId
         val password = preferences.savedPassword
-        _loginScreenRequested.value = false
-        _offlineLoginUi.value = OfflineLoginUiState(
-            phase = OfflineLoginPhase.SIGNING_IN,
-            manualRetriesUsed = manualRetriesUsed,
-            message = "Connecting to the portal…"
-        )
+        _silentAutoSignIn.value = true
         cachedLoginJob = viewModelScope.launch {
             try {
                 authenticator.signIn(studentId, password)
-                when (val result = authenticator.authState.value) {
-                    PortalAuthState.Authenticated -> Unit // handled by the auth-state collector
-                    is PortalAuthState.ChallengeRequired -> _loginScreenRequested.value = true
-                    is PortalAuthState.Failed -> recordCachedLoginFailure(result.reason)
-                    else -> recordCachedLoginFailure("Could not sign in. Tap to retry.")
-                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Throwable) {
-                recordCachedLoginFailure(error.message ?: "Could not sign in. Tap to retry.")
+            } catch (_: Throwable) {
+                // Automatic reconnect failures are intentionally silent; the existing login form remains usable.
             }
         }
-    }
-
-    private fun recordCachedLoginFailure(reason: String) {
-        if (_offlineSnapshot.value == null || _loginScreenRequested.value) return
-        val nextPhase = OfflineLoginRetryPolicy.phaseAfterFailure(manualRetriesUsed)
-        _offlineLoginUi.value = OfflineLoginUiState(
-            phase = nextPhase,
-            manualRetriesUsed = manualRetriesUsed,
-            message = reason.ifBlank { "Portal login failed. Tap to retry." }
-        )
-    }
-
-    fun retryCachedLogin() {
-        if (_offlineLoginUi.value.phase != OfflineLoginPhase.RETRY_AVAILABLE) return
-        if (!preferences.hasSavedLogin || preferences.savedUserId.isBlank()) {
-            _offlineLoginUi.value = OfflineLoginUiState(
-                phase = OfflineLoginPhase.LOGIN_AVAILABLE,
-                manualRetriesUsed = manualRetriesUsed,
-                message = "Sign in to continue."
-            )
-            return
-        }
-        if (!OfflineLoginRetryPolicy.canRetry(manualRetriesUsed)) {
-            _offlineLoginUi.value = _offlineLoginUi.value.copy(phase = OfflineLoginPhase.LOGIN_AVAILABLE)
-            return
-        }
-        if (!hasInternetConnection()) {
-            _offlineLoginUi.value = _offlineLoginUi.value.copy(
-                message = "No internet connection. Your saved home data is still available."
-            )
-            return
-        }
-        manualRetriesUsed += 1
-        launchCachedLoginAttempt()
     }
 
     private fun hasInternetConnection(): Boolean = runCatching {
@@ -405,12 +324,13 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             clearOfflineSnapshot()
         }
         userSignedOutManually = false
-        _loginScreenRequested.value = true
+        _silentAutoSignIn.value = false
         pendingCredentialAction = if (rememberOnDevice) {
             PendingCredentialAction.Save(normalizedId, password)
         } else {
             PendingCredentialAction.Clear
         }
+        cachedLoginJob?.cancel()
         loginJob?.cancel()
         loginJob = viewModelScope.launch {
             try {
@@ -430,7 +350,6 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     fun attemptAutoSignIn() {
         if (userSignedOutManually ||
             _offlineSnapshot.value != null ||
-            _loginScreenRequested.value ||
             cachedLoginJob?.isActive == true ||
             loginJob?.isActive == true ||
             authenticator.authState.value !is PortalAuthState.Idle ||
@@ -441,30 +360,10 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
 
         val studentId = preferences.savedUserId
         val password = preferences.savedPassword
+        _silentAutoSignIn.value = true
         loginJob = viewModelScope.launch {
             authenticator.signIn(studentId, password)
         }
-    }
-
-    fun openLoginScreen() {
-        if (cachedLoginJob?.isActive == true) return
-        _loginScreenRequested.value = true
-    }
-
-    fun returnToOfflineHome() {
-        if (_offlineSnapshot.value == null) return
-        cachedLoginJob?.cancel()
-        loginJob?.cancel()
-        pendingCredentialAction = null
-        authenticator.clearSession()
-        PortalWebSession.dispose()
-        PortalWebSession.wipeWebCookies()
-        _loginScreenRequested.value = false
-        _offlineLoginUi.value = OfflineLoginUiState(
-            phase = OfflineLoginPhase.LOGIN_AVAILABLE,
-            manualRetriesUsed = manualRetriesUsed,
-            message = "Offline home is available. Sign in when you have a connection."
-        )
     }
 
     fun signOut() {
@@ -472,19 +371,17 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         cachedLoginJob?.cancel()
         loginJob?.cancel()
         cacheSyncJob?.cancel()
-        successIconJob?.cancel()
+        _silentAutoSignIn.value = false
         pendingCredentialAction = null
         preferences.wipeSavedCredentials()
         clearOfflineSnapshot()
-        _offlineLoginUi.value = OfflineLoginUiState()
-        _loginScreenRequested.value = false
         resetPortalSession()
     }
 
     fun handleSessionExpired() {
         cachedLoginJob?.cancel()
+        loginJob?.cancel()
         resetPortalSession()
-        showMessage("Portal session expired. Trying to reconnect…")
         if (_offlineSnapshot.value != null) {
             startCachedReauthentication()
         }
@@ -501,7 +398,6 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         cachedLoginJob?.cancel()
         loginJob?.cancel()
         cacheSyncJob?.cancel()
-        successIconJob?.cancel()
         super.onCleared()
     }
 
@@ -510,7 +406,4 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         data object Clear : PendingCredentialAction
     }
 
-    private companion object {
-        const val SUCCESS_ICON_DURATION_MILLIS = 2_200L
-    }
 }

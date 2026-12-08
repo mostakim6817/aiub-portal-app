@@ -122,7 +122,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Aiub-Portal-v1.0.8-debug
+          name: Aiub-Portal-v1.0.9-debug
           path: Source code of apk/Aiub-Portal-Android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: ignore
           retention-days: 14
@@ -131,7 +131,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Aiub-Portal-v1.0.8-release
+          name: Aiub-Portal-v1.0.9-release
           path: Source code of apk/Aiub-Portal-Android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: ignore
           retention-days: 14
@@ -144,10 +144,10 @@ jobs:
           debug_apk="Source code of apk/Aiub-Portal-Android/app/build/outputs/apk/debug/app-debug.apk"
           release_apk="Source code of apk/Aiub-Portal-Android/app/build/outputs/apk/release/app-release.apk"
           if [[ -f "$debug_apk" ]]; then
-            cp "$debug_apk" artifacts/Aiub-Portal-v1.0.8-debug.apk
+            cp "$debug_apk" artifacts/Aiub-Portal-v1.0.9-debug.apk
           fi
           if [[ -f "$release_apk" ]]; then
-            cp "$release_apk" artifacts/Aiub-Portal-v1.0.8-release.apk
+            cp "$release_apk" artifacts/Aiub-Portal-v1.0.9-release.apk
           fi
           ls -lh artifacts/*.apk 2>/dev/null || true
 
@@ -172,5 +172,5 @@ jobs:
             echo 'APK deliverables are unchanged.'
             exit 0
           fi
-          git commit -m 'build: add AIUB Portal v1.0.8 APKs'
+          git commit -m 'build: add AIUB Portal v1.0.9 APKs'
           git push origin "HEAD:${GITHUB_REF}"

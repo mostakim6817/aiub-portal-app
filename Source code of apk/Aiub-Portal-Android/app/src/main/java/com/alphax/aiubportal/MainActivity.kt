@@ -81,7 +81,6 @@ import com.alphax.aiubportal.core.model.DownloadPhase
 import com.alphax.aiubportal.core.model.PortalAuthState
 import com.alphax.aiubportal.downloads.DownloadRepository
 import com.alphax.aiubportal.ui.PortalViewModel
-import com.alphax.aiubportal.ui.screens.OfflineHomeScreen
 import com.alphax.aiubportal.ui.components.LocalFeedbackHaptics
 import com.alphax.aiubportal.ui.components.rememberHapticController
 import com.alphax.aiubportal.ui.portal.PortalWebSession
@@ -100,9 +99,6 @@ class MainActivity : ComponentActivity() {
             val vm: PortalViewModel = viewModel()
             val settings by vm.settings.collectAsState()
             val authState by vm.authenticator.authState.collectAsState()
-            val offlineSnapshot by vm.offlineSnapshot.collectAsState()
-            val offlineLoginUi by vm.offlineLoginUi.collectAsState()
-            val loginScreenRequested by vm.loginScreenRequested.collectAsState()
             val isDark = when (settings.themeMode) {
                 "dark" -> true
                 "light" -> false
@@ -121,30 +117,18 @@ class MainActivity : ComponentActivity() {
             PortalTheme(themeMode = settings.themeMode, motionEnabled = settings.animationsEnabled) {
                 CompositionLocalProvider(LocalFeedbackHaptics provides settings.hapticsEnabled) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        val screen = when {
-                            authState is PortalAuthState.Authenticated -> "live"
-                            offlineSnapshot != null && !loginScreenRequested && authState !is PortalAuthState.ChallengeRequired -> "offline"
-                            else -> "login"
-                        }
                         AnimatedContent(
-                            targetState = screen,
+                            targetState = authState is PortalAuthState.Authenticated,
                             transitionSpec = {
-                                (fadeIn(tween(450)) + scaleIn(initialScale = 0.98f, animationSpec = tween(450)) +
-                                    slideInVertically(tween(450)) { it / 24 }) togetherWith fadeOut(tween(220))
+                                (fadeIn(tween(450)) + scaleIn(initialScale = 0.96f, animationSpec = tween(450)) +
+                                    slideInVertically(tween(450)) { it / 18 }) togetherWith fadeOut(tween(220))
                             },
                             label = "authShell"
-                        ) { destination ->
-                            when (destination) {
-                                "live" -> AuthenticatedShell(vm, launchTab, isDark)
-                                "offline" -> OfflineHomeScreen(
-                                    vm = vm,
-                                    snapshot = offlineSnapshot!!,
-                                    loginState = offlineLoginUi,
-                                    onRetry = vm::retryCachedLogin,
-                                    onLogin = vm::openLoginScreen,
-                                    onSignOut = vm::signOut
-                                )
-                                else -> LoginScreen(vm, onUseOffline = vm::returnToOfflineHome)
+                        ) { authenticated ->
+                            if (authenticated) {
+                                AuthenticatedShell(vm, launchTab, isDark)
+                            } else {
+                                LoginScreen(vm)
                             }
                         }
                     }

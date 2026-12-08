@@ -98,7 +98,6 @@ fun PortalTabScreen(
     onOpenSettings: () -> Unit = {}
 ) {
     val profile by vm.profile.collectAsState()
-    val offlineLoginUi by vm.offlineLoginUi.collectAsState()
     val haptics = rememberHapticController()
     val progress by PortalWebSession.loadFraction.collectAsState()
     val rawTitle by PortalWebSession.pageTitle.collectAsState()
@@ -232,11 +231,6 @@ fun PortalTabScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            CachedAuthIndicator(
-                                state = offlineLoginUi,
-                                onRetry = vm::retryCachedLogin,
-                                onLogin = vm::openLoginScreen
-                            )
                             Box(
                                 Modifier
                                     .size(34.dp)
