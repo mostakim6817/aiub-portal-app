@@ -1,5 +1,4 @@
 TEST-com.alphax.aiubportal.CaptchaExpressionTest.xml: tests=2, failures=0, errors=0
 TEST-com.alphax.aiubportal.core.offline.OfflineHomeCacheRepositoryTest.xml: tests=4, failures=0, errors=0
-TEST-com.alphax.aiubportal.core.offline.OfflineLoginRetryPolicyTest.xml: tests=1, failures=0, errors=0
 TEST-com.alphax.aiubportal.core.offline.PortalHomeScheduleParserTest.xml: tests=4, failures=0, errors=0
 TEST-com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest.xml: tests=5, failures=0, errors=0
