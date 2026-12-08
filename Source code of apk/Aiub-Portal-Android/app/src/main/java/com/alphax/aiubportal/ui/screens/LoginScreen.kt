@@ -41,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,10 +81,8 @@ fun LoginScreen(vm: PortalViewModel) {
     var revealPassword by remember { mutableStateOf(false) }
     var captchaInput by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) { vm.attemptAutoSignIn() }
-
     val displayedAuthState = if (
-        silentAutoSignIn && authState !is PortalAuthState.ChallengeRequired
+        silentAutoSignIn && authState is PortalAuthState.Busy
     ) PortalAuthState.Idle else authState
     val busy = displayedAuthState is PortalAuthState.Busy
     val challenge = authState as? PortalAuthState.ChallengeRequired

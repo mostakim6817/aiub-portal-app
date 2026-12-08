@@ -38,16 +38,21 @@ class PortalAuthenticator(
     var signedInUser: String = ""
         private set
 
-    suspend fun signIn(studentId: String, password: String) = withContext(Dispatchers.IO) {
+    suspend fun signIn(
+        studentId: String,
+        password: String,
+        maxCaptchaAttempts: Int? = null,
+        requestTimeoutMillis: Long? = null
+    ) = withContext(Dispatchers.IO) {
         try {
             _authState.value = PortalAuthState.Busy("Connecting to portal…")
             PortalSessionClient.resetSession()
 
-            val (loginPage, _) = PortalSessionClient.fetchHtml("/")
+            val (loginPage, _) = PortalSessionClient.fetchHtml("/", timeoutMillis = requestTimeoutMillis)
             csrfToken = loginPage.selectFirst("input[name=__RequestVerificationToken]")?.attr("value").orEmpty()
             challengeId = loginPage.selectFirst("#CaptchaDeText")?.attr("value").orEmpty()
 
-            val captchaReply = resolveChallengeAnswer()
+            val captchaReply = resolveChallengeAnswer(maxCaptchaAttempts, requestTimeoutMillis)
             if (captchaReply == null) {
                 _authState.value = PortalAuthState.Failed("Captcha could not be solved. Try again or solve it manually.")
                 return@withContext
@@ -62,7 +67,12 @@ class PortalAuthenticator(
                 "CaptchaDeText" to challengeId,
                 "CaptchaInputText" to captchaReply
             )
-            val (resultDoc, finalUrl) = PortalSessionClient.submitForm("/", formFields, refererPath = "/")
+            val (resultDoc, finalUrl) = PortalSessionClient.submitForm(
+                "/",
+                formFields,
+                refererPath = "/",
+                timeoutMillis = requestTimeoutMillis
+            )
 
             if (finalUrl.contains("/Student")) {
                 signedInUser = studentId
@@ -80,12 +90,15 @@ class PortalAuthenticator(
         }
     }
 
-    private suspend fun resolveChallengeAnswer(): String? {
+    private suspend fun resolveChallengeAnswer(
+        maxCaptchaAttempts: Int?,
+        requestTimeoutMillis: Long?
+    ): String? {
         if (challengeId.isEmpty()) return ""
-        downloadChallengeBitmap()
+        downloadChallengeBitmap(requestTimeoutMillis)
 
         if (prefs.autoSolveCaptcha) {
-            val budget = prefs.captchaAttemptLimit.coerceAtLeast(1)
+            val budget = (maxCaptchaAttempts ?: prefs.captchaAttemptLimit).coerceAtLeast(1)
             for (tryIndex in 1..budget) {
                 _authState.value = PortalAuthState.Busy(
                     if (tryIndex == 1) "Solving captcha…" else "Retrying captcha… ($tryIndex/$budget)"
@@ -95,7 +108,7 @@ class PortalAuthenticator(
                 if (solved != null) return solved.toString()
                 if (tryIndex < budget) {
                     delay(400)
-                    reloadChallengeInternal()
+                    reloadChallengeInternal(requestTimeoutMillis)
                 }
             }
         }
@@ -109,22 +122,27 @@ class PortalAuthenticator(
         return entered.ifBlank { null }
     }
 
-    private fun downloadChallengeBitmap() {
-        val rawBytes = PortalSessionClient.fetchBytes("/DefaultCaptcha/Generate?t=$challengeId", refererPath = "/")
+    private fun downloadChallengeBitmap(timeoutMillis: Long? = null) {
+        val rawBytes = PortalSessionClient.fetchBytes(
+            "/DefaultCaptcha/Generate?t=$challengeId",
+            refererPath = "/",
+            timeoutMillis = timeoutMillis
+        )
         challengeImage = CaptchaEngine.decodeCaptchaBitmap(rawBytes)
     }
 
-    private fun reloadChallengeInternal() {
+    private fun reloadChallengeInternal(timeoutMillis: Long? = null) {
         runCatching {
             val script = PortalSessionClient.postAjaxText(
                 "/DefaultCaptcha/Refresh",
                 "t=$challengeId&__m__=0",
                 "application/x-www-form-urlencoded",
-                refererPath = "/"
+                refererPath = "/",
+                timeoutMillis = timeoutMillis
             )
             val nextToken = Regex("""attr\("value",\s*"([^"]+)"""").find(script)?.groupValues?.get(1)
             if (!nextToken.isNullOrEmpty()) challengeId = nextToken
-            downloadChallengeBitmap()
+            downloadChallengeBitmap(timeoutMillis)
         }
     }
 

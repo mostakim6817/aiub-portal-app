@@ -1,5 +1,6 @@
 package com.alphax.aiubportal.core.network
 
+import okhttp3.Call
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
@@ -75,22 +76,30 @@ object PortalSessionClient {
         .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
         .header("Accept-Language", "en-US,en;q=0.9")
 
-    fun fetchHtml(pathOrUrl: String): Pair<Document, String> {
+    private fun newCall(request: Request, timeoutMillis: Long?): Call = httpClient.newCall(request).apply {
+        if (timeoutMillis != null) timeout().timeout(timeoutMillis, TimeUnit.MILLISECONDS)
+    }
+
+    fun fetchHtml(pathOrUrl: String, timeoutMillis: Long? = null): Pair<Document, String> {
         val req = newHtmlRequest(resolvePortalUrl(pathOrUrl)).build()
-        httpClient.newCall(req).execute().use { resp ->
+        newCall(req, timeoutMillis).execute().use { resp ->
             val html = resp.body?.string().orEmpty()
             val resolved = resp.request.url.toString()
             return Jsoup.parse(html, resolved) to resolved
         }
     }
 
-    fun fetchBytes(pathOrUrl: String, refererPath: String? = null): ByteArray {
+    fun fetchBytes(
+        pathOrUrl: String,
+        refererPath: String? = null,
+        timeoutMillis: Long? = null
+    ): ByteArray {
         val builder = newHtmlRequest(resolvePortalUrl(pathOrUrl))
             .header("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8")
         if (!refererPath.isNullOrEmpty()) {
             builder.header("Referer", resolvePortalUrl(refererPath))
         }
-        httpClient.newCall(builder.build()).execute().use { resp ->
+        newCall(builder.build(), timeoutMillis).execute().use { resp ->
             if (!resp.isSuccessful) throw PortalNetworkException("HTTP ${resp.code} while requesting $pathOrUrl")
             return resp.body?.bytes() ?: ByteArray(0)
         }
@@ -99,7 +108,8 @@ object PortalSessionClient {
     fun submitForm(
         pathOrUrl: String,
         fields: Map<String, String>,
-        refererPath: String? = null
+        refererPath: String? = null,
+        timeoutMillis: Long? = null
     ): Pair<Document, String> {
         val form = FormBody.Builder().apply {
             fields.forEach { (k, v) -> add(k, v) }
@@ -108,7 +118,7 @@ object PortalSessionClient {
         if (!refererPath.isNullOrEmpty()) {
             builder.header("Referer", resolvePortalUrl(refererPath))
         }
-        httpClient.newCall(builder.build()).execute().use { resp ->
+        newCall(builder.build(), timeoutMillis).execute().use { resp ->
             val html = resp.body?.string().orEmpty()
             val resolved = resp.request.url.toString()
             return Jsoup.parse(html, resolved) to resolved
@@ -119,7 +129,8 @@ object PortalSessionClient {
         pathOrUrl: String,
         payload: String,
         mimeType: String,
-        refererPath: String? = null
+        refererPath: String? = null,
+        timeoutMillis: Long? = null
     ): String {
         val builder = newHtmlRequest(resolvePortalUrl(pathOrUrl))
             .post(payload.toRequestBody(mimeType.toMediaType()))
@@ -127,7 +138,7 @@ object PortalSessionClient {
         if (!refererPath.isNullOrEmpty()) {
             builder.header("Referer", resolvePortalUrl(refererPath))
         }
-        httpClient.newCall(builder.build()).execute().use { resp ->
+        newCall(builder.build(), timeoutMillis).execute().use { resp ->
             return resp.body?.string().orEmpty()
         }
     }

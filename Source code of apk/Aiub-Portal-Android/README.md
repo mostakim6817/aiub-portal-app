@@ -1,9 +1,9 @@
-# Aiub Portal — Android App (v1.0.9)
+# Aiub Portal — Android App (v1.0.10)
 
 Unofficial Android companion app for `portal.aiub.edu`, developed by **Alpha.X** (`@me_alpha_x`).
 
 ## Features
-- **Fast Auto Login & Custom AIUB Captcha OCR** (on-device Tesseract LSTM model fine-tuned for AIUB captchas at ~1.4 MB, paired with 3-pass checkerboard/morphological preprocessing and AES-256 encrypted local credential storage)
+- **Fast Auto Login & Custom AIUB Captcha OCR** (tries saved credentials before revealing the existing login form; on-device Tesseract LSTM model and AES-256 encrypted credential storage)
 - **Background Home Cache** (silently refreshes an encrypted schedule snapshot after automatic or manual sign-in; keeps the existing screens and layout unchanged)
 - **Unified Light / Dark / Auto Theme** across both native app screens and WebView portal pages
 - **Gesture / Customize Modules**: Mobile navigation drawer, Offered Courses filter & clash detector, Grade analytics, Exam Routine builder, Financials, Curriculum prerequisites, and TSF working-hour styling
@@ -25,7 +25,7 @@ Unofficial Android companion app for `portal.aiub.edu`, developed by **Alpha.X**
    ./gradlew :app:assembleRelease
    ```
    - Package ID: `com.alphax.aiubportal`
-   - Version: `1.0.9` (`versionCode = 10`)
+   - Version: `1.0.10` (`versionCode = 11`)
    - Supported ABIs: `arm64-v8a`, `armeabi-v7a`
    - Signing Keystore: `alphax-release.keystore` (`alias = alpha_x`, default password configured in `app/build.gradle.kts`; override with `ALPHAX_STORE_PASSWORD` / `ALPHAX_KEY_PASSWORD` if desired)
 

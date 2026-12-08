@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -21,6 +22,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,6 +50,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,11 +75,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModelProvider
 import com.alphax.aiubportal.core.model.DownloadPhase
 import com.alphax.aiubportal.core.model.PortalAuthState
 import com.alphax.aiubportal.downloads.DownloadRepository
@@ -92,13 +96,16 @@ import com.alphax.aiubportal.ui.theme.PortalTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        val vm = ViewModelProvider(this)[PortalViewModel::class.java]
         enableEdgeToEdge()
         val launchTab = intent?.getStringExtra("tab")
         setContent {
-            val vm: PortalViewModel = viewModel()
             val settings by vm.settings.collectAsState()
             val authState by vm.authenticator.authState.collectAsState()
+            val startupReady by vm.startupReady.collectAsState()
             val isDark = when (settings.themeMode) {
                 "dark" -> true
                 "light" -> false
@@ -117,23 +124,47 @@ class MainActivity : ComponentActivity() {
             PortalTheme(themeMode = settings.themeMode, motionEnabled = settings.animationsEnabled) {
                 CompositionLocalProvider(LocalFeedbackHaptics provides settings.hapticsEnabled) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        val destination = when {
+                            !startupReady -> "startup"
+                            authState is PortalAuthState.Authenticated -> "live"
+                            else -> "login"
+                        }
                         AnimatedContent(
-                            targetState = authState is PortalAuthState.Authenticated,
+                            targetState = destination,
                             transitionSpec = {
-                                (fadeIn(tween(450)) + scaleIn(initialScale = 0.96f, animationSpec = tween(450)) +
-                                    slideInVertically(tween(450)) { it / 18 }) togetherWith fadeOut(tween(220))
+                                if (initialState == "startup" || targetState == "startup") {
+                                    fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                                } else {
+                                    (fadeIn(tween(450)) + scaleIn(initialScale = 0.96f, animationSpec = tween(450)) +
+                                        slideInVertically(tween(450)) { it / 18 }) togetherWith fadeOut(tween(220))
+                                }
                             },
                             label = "authShell"
-                        ) { authenticated ->
-                            if (authenticated) {
-                                AuthenticatedShell(vm, launchTab, isDark)
-                            } else {
-                                LoginScreen(vm)
+                        ) { screen ->
+                            when (screen) {
+                                "startup" -> StartupScreen()
+                                "live" -> AuthenticatedShell(vm, launchTab, isDark)
+                                else -> LoginScreen(vm)
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StartupScreen() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(
+                painter = painterResource(R.drawable.aiub_logo),
+                contentDescription = null,
+                modifier = Modifier.size(72.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
     }
 }
