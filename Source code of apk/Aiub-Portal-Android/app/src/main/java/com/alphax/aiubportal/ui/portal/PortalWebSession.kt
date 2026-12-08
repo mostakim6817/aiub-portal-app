@@ -41,6 +41,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.util.Locale
 
 /**
@@ -179,8 +180,26 @@ object PortalWebSession {
     private const val REGISTRATION_SELECT2_RETRY_INTERVAL_MS = 5_000L
     private const val REGISTRATION_HELPER_LOAD_CONFIRMATION_WINDOW_MS = 3_000L
     private const val REGISTRATION_HELPER_LOAD_RETRY_DELAY_MS = 1_000L
+    private const val OFFLINE_HOME_PAGE_URL = "https://portal.aiub.edu/Student/Home/Index/5"
+    private const val HOME_ARCHIVE_CAPTURE_DELAY_MS = 2_000L
+    private const val HOME_ARCHIVE_CAPTURE_RETRY_MS = 1_000L
+    private const val HOME_ARCHIVE_CAPTURE_TIMEOUT_MS = 30_000L
+    private const val HOME_ARCHIVE_CAPTURE_PREFIX = "aiub_home_capture_"
+    private const val JS_HOME_ARCHIVE_READY =
+        "(function(){try{var d=document,b=d.body,t=(b&&b.innerText||'').toLowerCase();" +
+            "return d.readyState==='complete'&&!!b&&t.indexOf('registered courses')>=0&&t.indexOf('schedule')>=0&&" +
+            "!(d.querySelector('input[name=UserName]')&&d.querySelector('input[name=CaptchaInputText]'));" +
+            "}catch(e){return false}})()"
 
     private lateinit var appContext: Context
+    @Volatile
+    private var offlineHomeMode = false
+    private var offlineArchiveLoadedPath: String? = null
+    private var homeArchiveCaptureGeneration = 0L
+    private var homeArchiveCaptureStartedAtMillis = 0L
+    private var homeArchiveSaveInFlight = false
+    private var pendingHomeArchiveCapture: Runnable? = null
+    private val homeArchiveHandler = Handler(Looper.getMainLooper())
 
     var preferences: AppPreferences? = null
         private set
@@ -244,6 +263,7 @@ object PortalWebSession {
     var onRequestSettingsTab: (() -> Unit)? = null
     var onSettingsSyncedFromWeb: (() -> Unit)? = null
     var onOpenInAppNotice: ((String, String) -> Unit)? = null
+    var onHomeArchiveSaved: ((File) -> Unit)? = null
 
     fun attachPreferences(prefs: AppPreferences) {
         preferences = prefs
@@ -972,7 +992,7 @@ object PortalWebSession {
     }
 
     fun prefetchNoticesIfEmpty() {
-        if (noticeFeed.value.isNotEmpty()) return
+        if (offlineHomeMode || noticeFeed.value.isNotEmpty()) return
         backgroundScope.launch {
             runCatching {
                 val request = Request.Builder()
@@ -1026,11 +1046,13 @@ object PortalWebSession {
     fun handlePortalTabResumed() {
         topBarVisible.value = true
         lastBarAnimMillis = System.currentTimeMillis()
-        if (needsReloadAfterConfig && !registrationHelperState.value.running) {
-            needsReloadAfterConfig = false
-            activeWebView?.reload()
-        } else {
-            verifySessionStillActive()
+        if (!offlineHomeMode) {
+            if (needsReloadAfterConfig && !registrationHelperState.value.running) {
+                needsReloadAfterConfig = false
+                activeWebView?.reload()
+            } else {
+                verifySessionStillActive()
+            }
         }
         pullToRefresh?.let { swipe ->
             swipe.post {
@@ -1056,6 +1078,10 @@ object PortalWebSession {
         val wv = activeWebView ?: return
         wv.post {
             wv.evaluateJavascript("window.__aiubToggleMenuDrawer && window.__aiubToggleMenuDrawer(false);", null)
+            if (offlineHomeMode) {
+                wv.evaluateJavascript("window.scrollTo({top: 0, behavior: 'smooth'});", null)
+                return@post
+            }
             val urlNow = wv.url ?: activeUrl.value
             if (isHomeDashboardUrl(urlNow)) {
                 wv.evaluateJavascript("window.scrollTo({top: 0, behavior: 'smooth'});", null)
@@ -1078,6 +1104,158 @@ object PortalWebSession {
             }
             wv.loadUrl("${PortalSessionClient.PORTAL_ORIGIN}/Student/Home/Index/5")
         }
+    }
+
+    /** Loads the saved WebView archive in the existing portal WebView without a separate offline layout. */
+    fun showOfflineHomeArchive(archivePath: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            homeArchiveHandler.post { showOfflineHomeArchive(archivePath) }
+            return
+        }
+        offlineHomeMode = true
+        cancelHomeArchiveCapture()
+        errorText.value = null
+        loadFraction.value = 0.05f
+        initialLoadComplete.value = false
+        activeUrl.value = OFFLINE_HOME_PAGE_URL
+        backAvailable.value = false
+        forwardAvailable.value = false
+        swipeRefreshLocked = true
+
+        val file = File(archivePath)
+        if (!file.isFile || file.length() <= 0L) {
+            offlineArchiveLoadedPath = null
+            errorText.value = "The saved Home page is unavailable. Reconnect to load the portal again."
+            initialLoadComplete.value = true
+            loadFraction.value = 1f
+            return
+        }
+        val webView = activeWebView ?: run {
+            offlineArchiveLoadedPath = null
+            return
+        }
+        val archiveUrl = Uri.fromFile(file).toString()
+        if (offlineArchiveLoadedPath == file.absolutePath) return
+        offlineArchiveLoadedPath = file.absolutePath
+        webView.settings.allowFileAccess = true
+        webView.loadUrl(archiveUrl)
+    }
+
+    /** Leaves archive mode only when the authenticated app shell returns to its normal live page. */
+    fun returnToOnlinePortal(initialUrl: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            homeArchiveHandler.post { returnToOnlinePortal(initialUrl) }
+            return
+        }
+        if (!offlineHomeMode) return
+        offlineHomeMode = false
+        offlineArchiveLoadedPath = null
+        cancelHomeArchiveCapture()
+        swipeRefreshLocked = false
+        errorText.value = null
+        loadFraction.value = 0.05f
+        initialLoadComplete.value = false
+        activeUrl.value = initialUrl
+        backAvailable.value = false
+        forwardAvailable.value = false
+        activeWebView?.loadUrl(initialUrl)
+    }
+
+    private fun cancelHomeArchiveCapture() {
+        homeArchiveCaptureGeneration += 1L
+        pendingHomeArchiveCapture?.let(homeArchiveHandler::removeCallbacks)
+        pendingHomeArchiveCapture = null
+        homeArchiveCaptureStartedAtMillis = 0L
+    }
+
+    private fun scheduleHomeArchiveCapture(view: WebView, url: String?) {
+        cancelHomeArchiveCapture()
+        if (offlineHomeMode || !isPortalHomeArchiveUrl(url)) return
+        homeArchiveCaptureStartedAtMillis = System.currentTimeMillis()
+        scheduleHomeArchiveCaptureAttempt(
+            view = view,
+            expectedUrl = url.orEmpty(),
+            generation = homeArchiveCaptureGeneration,
+            delayMillis = HOME_ARCHIVE_CAPTURE_DELAY_MS
+        )
+    }
+
+    private fun scheduleHomeArchiveCaptureAttempt(
+        view: WebView,
+        expectedUrl: String,
+        generation: Long,
+        delayMillis: Long
+    ) {
+        if (generation != homeArchiveCaptureGeneration || offlineHomeMode) return
+        pendingHomeArchiveCapture?.let(homeArchiveHandler::removeCallbacks)
+        val runnable = Runnable {
+            pendingHomeArchiveCapture = null
+            attemptHomeArchiveCapture(view, expectedUrl, generation)
+        }
+        pendingHomeArchiveCapture = runnable
+        homeArchiveHandler.postDelayed(runnable, delayMillis.coerceAtLeast(0L))
+    }
+
+    private fun attemptHomeArchiveCapture(view: WebView, expectedUrl: String, generation: Long) {
+        if (!isHomeArchiveCaptureCurrent(view, expectedUrl, generation)) return
+        if (System.currentTimeMillis() - homeArchiveCaptureStartedAtMillis > HOME_ARCHIVE_CAPTURE_TIMEOUT_MS) return
+        if (homeArchiveSaveInFlight) {
+            scheduleHomeArchiveCaptureAttempt(view, expectedUrl, generation, HOME_ARCHIVE_CAPTURE_RETRY_MS)
+            return
+        }
+
+        view.evaluateJavascript(JS_HOME_ARCHIVE_READY) { ready ->
+            if (!isHomeArchiveCaptureCurrent(view, expectedUrl, generation)) return@evaluateJavascript
+            if (ready == "true") {
+                saveHomePageArchive(view, expectedUrl, generation)
+            } else {
+                scheduleHomeArchiveCaptureAttempt(view, expectedUrl, generation, HOME_ARCHIVE_CAPTURE_RETRY_MS)
+            }
+        }
+    }
+
+    private fun isHomeArchiveCaptureCurrent(view: WebView, expectedUrl: String, generation: Long): Boolean =
+        generation == homeArchiveCaptureGeneration &&
+            !offlineHomeMode &&
+            activeWebView === view &&
+            isPortalHomeArchiveUrl(expectedUrl) &&
+            isPortalHomeArchiveUrl(view.url)
+
+    private fun saveHomePageArchive(view: WebView, expectedUrl: String, generation: Long) {
+        if (!isHomeArchiveCaptureCurrent(view, expectedUrl, generation) || homeArchiveSaveInFlight) return
+        val target = runCatching {
+            File.createTempFile(HOME_ARCHIVE_CAPTURE_PREFIX, ".mht", appContext.cacheDir)
+        }.getOrNull() ?: return
+        homeArchiveSaveInFlight = true
+        try {
+            view.saveWebArchive(target.absolutePath, false) { savedPath ->
+                homeArchiveHandler.post {
+                    homeArchiveSaveInFlight = false
+                    val archive = savedPath?.takeIf { it.isNotBlank() }?.let { File(it) } ?: target
+                    if (isHomeArchiveCaptureCurrent(view, expectedUrl, generation) && archive.isFile && archive.length() > 0L) {
+                        if (archive.absolutePath != target.absolutePath) target.delete()
+                        val callback = onHomeArchiveSaved
+                        if (callback != null) callback(archive) else archive.delete()
+                    } else {
+                        archive.delete()
+                        if (target.absolutePath != archive.absolutePath) target.delete()
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            homeArchiveSaveInFlight = false
+            target.delete()
+        }
+    }
+
+    private fun isPortalHomeArchiveUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
+        if (uri.scheme?.equals("https", ignoreCase = true) != true ||
+            uri.host?.equals("portal.aiub.edu", ignoreCase = true) != true
+        ) return false
+        val path = uri.path.orEmpty().trimEnd('/').lowercase(Locale.ROOT)
+        return path == "/student" || path == "/student/home" || path.startsWith("/student/home/index")
     }
 
     private val darkStylesheetText: String by lazy {
@@ -1233,8 +1411,17 @@ object PortalWebSession {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun obtainWebView(context: Context, initialUrl: String, dark: Boolean): WebView {
-        activeWebView?.let { return it }
+    fun obtainWebView(
+        context: Context,
+        initialUrl: String,
+        dark: Boolean,
+        offlineHomeArchivePath: String? = null
+    ): WebView {
+        activeWebView?.let { existing ->
+            if (offlineHomeArchivePath != null) showOfflineHomeArchive(offlineHomeArchivePath)
+            else returnToOnlinePortal(initialUrl)
+            return existing
+        }
         appContext = context.applicationContext
         darkThemeActive = dark
         pushCookiesToWebView()
@@ -1255,6 +1442,7 @@ object PortalWebSession {
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            allowFileAccess = true
             userAgentString = PortalSessionClient.USER_AGENT
             cacheMode = WebSettings.LOAD_DEFAULT
         }
@@ -1265,6 +1453,10 @@ object PortalWebSession {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val urlStr = uri.toString()
+                if (offlineHomeMode) {
+                    if (request.isForMainFrame) onShowToast?.invoke("This saved Home page is read-only while offline.")
+                    return true
+                }
                 val scheme = uri.scheme ?: return true
                 if (scheme == "http" || scheme == "https") {
                     val host = uri.host ?: return true
@@ -1302,6 +1494,16 @@ object PortalWebSession {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
                 val path = uri.path.orEmpty()
+                if (offlineHomeMode && request.isForMainFrame && uri.scheme != "file") {
+                    return WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        403,
+                        "Offline",
+                        emptyMap(),
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
                 if (uri.scheme == "https" && uri.host == "portal.aiub.edu" && path.startsWith(PLUS_ASSET_ROUTE)) {
                     return openAssetResponse(path.removePrefix(PLUS_ASSET_ROUTE))
                 }
@@ -1350,13 +1552,14 @@ object PortalWebSession {
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 url ?: return
-                activeUrl.value = url
-                backAvailable.value = view.canGoBack()
-                forwardAvailable.value = view.canGoForward()
+                activeUrl.value = if (offlineHomeMode) OFFLINE_HOME_PAGE_URL else url
+                backAvailable.value = !offlineHomeMode && view.canGoBack()
+                forwardAvailable.value = !offlineHomeMode && view.canGoForward()
                 if (darkThemeActive) view.evaluateJavascript(jsEnableDarkTheme(), null)
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                cancelHomeArchiveCapture()
                 errorText.value = null
                 loadFraction.value = 0.05f
                 if (registrationHelperState.value.running) {
@@ -1365,12 +1568,13 @@ object PortalWebSession {
                         stopRegistrationHelperInternal("Stopped because the portal left Registration. No final confirmation was submitted.")
                     }
                 } else {
-                    swipeRefreshLocked = false
+                    swipeRefreshLocked = offlineHomeMode
                 }
                 drawerExpanded.value = false
                 topBarVisible.value = true
                 lastBarAnimMillis = System.currentTimeMillis()
-                if (!url.isNullOrBlank()) activeUrl.value = url
+                if (offlineHomeMode) activeUrl.value = OFFLINE_HOME_PAGE_URL
+                else if (!url.isNullOrBlank()) activeUrl.value = url
                 registrationHelperTickInFlight = false
                 val printView = url?.lowercase()?.contains("/print") == true
                 view.settings.useWideViewPort = printView
@@ -1388,11 +1592,15 @@ object PortalWebSession {
                 loadFraction.value = 1f
                 initialLoadComplete.value = true
                 pullToRefresh?.isRefreshing = false
-                backAvailable.value = view.canGoBack()
-                forwardAvailable.value = view.canGoForward()
+                backAvailable.value = !offlineHomeMode && view.canGoBack()
+                forwardAvailable.value = !offlineHomeMode && view.canGoForward()
+                if (offlineHomeMode) activeUrl.value = OFFLINE_HOME_PAGE_URL
                 if (darkThemeActive) view.evaluateJavascript(jsEnableDarkTheme(), null)
-                view.evaluateJavascript(jsFallbackInjector(url), null)
-                verifySessionStillActive()
+                if (!offlineHomeMode) {
+                    view.evaluateJavascript(jsFallbackInjector(url), null)
+                    verifySessionStillActive()
+                    if (isPortalHomeArchiveUrl(url)) scheduleHomeArchiveCapture(view, url)
+                }
                 registrationHelperTickInFlight = false
                 if (registrationHelperState.value.running) scheduleRegistrationHelperTick(350L)
             }
@@ -1514,8 +1722,12 @@ object PortalWebSession {
             }
         }
 
-        wv.loadUrl(initialUrl)
         activeWebView = wv
+        if (offlineHomeArchivePath != null) {
+            showOfflineHomeArchive(offlineHomeArchivePath)
+        } else {
+            wv.loadUrl(initialUrl)
+        }
         return wv
     }
 
@@ -1530,6 +1742,7 @@ object PortalWebSession {
         "(function(){return !!(document.querySelector('input[name=UserName]')&&document.querySelector('input[name=CaptchaInputText]'))})()"
 
     fun verifySessionStillActive() {
+        if (offlineHomeMode) return
         val wv = activeWebView ?: return
         wv.evaluateJavascript(JS_CHECK_LOGIN_FORM) { raw ->
             if (raw == "true") onSessionTimedOut?.invoke()
@@ -1547,6 +1760,9 @@ object PortalWebSession {
         if (registrationHelperState.value.running) {
             stopRegistrationHelperInternal("Stopped because the portal session ended. Completed selections were left in place.")
         }
+        cancelHomeArchiveCapture()
+        offlineHomeMode = false
+        offlineArchiveLoadedPath = null
         activeWebView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()

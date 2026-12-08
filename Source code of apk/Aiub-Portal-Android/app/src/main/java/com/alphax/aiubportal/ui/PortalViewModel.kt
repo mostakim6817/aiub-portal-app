@@ -2,6 +2,7 @@ package com.alphax.aiubportal.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Network
@@ -14,6 +15,7 @@ import com.alphax.aiubportal.core.model.PortalAuthState
 import com.alphax.aiubportal.core.model.PortalSettings
 import com.alphax.aiubportal.core.model.StudentProfile
 import com.alphax.aiubportal.core.profile.StudentProfileService
+import com.alphax.aiubportal.core.offline.CachedHomePageArchive
 import com.alphax.aiubportal.core.offline.OfflineHomeAccountPolicy
 import com.alphax.aiubportal.core.offline.OfflineHomeCacheRepository
 import com.alphax.aiubportal.core.offline.OfflineHomeCacheStore
@@ -36,6 +38,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 class PortalViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -50,6 +54,11 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private val _cacheLoaded = MutableStateFlow(false)
     private val _cachedHomeVisible = MutableStateFlow(false)
     val cachedHomeVisible: StateFlow<Boolean> = _cachedHomeVisible
+
+    private val _cachedHomeArchivePath = MutableStateFlow<String?>(null)
+    val cachedHomeArchivePath: StateFlow<String?> = _cachedHomeArchivePath
+    private var cachedHomeArchiveStudentId: String? = null
+    private var cachedHomeArchiveSavedAtMillis = 0L
 
     private val _startupReady = MutableStateFlow(false)
     val startupReady: StateFlow<Boolean> = _startupReady
@@ -77,6 +86,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private var loginJob: Job? = null
     private var cacheLoadJob: Job? = null
     private var cacheSyncJob: Job? = null
+    private var pageArchiveSaveJob: Job? = null
     private var pendingCredentialAction: PendingCredentialAction? = null
     private val connectivityManager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     private var connectivityCallbackRegistered = false
@@ -143,32 +153,97 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadCachedHomeAsync() {
         val generationAtStart = offlineCacheGeneration
         cacheLoadJob = viewModelScope.launch {
-            val (snapshot, cachedProfile) = try {
+            val result = try {
                 withContext(Dispatchers.IO) {
-                    val loaded = synchronized(cacheLifecycleLock) {
-                        cacheRepository.loadForAccount(preferences.savedUserId)
+                    val currentAccountId = if (authenticator.authState.value is PortalAuthState.Authenticated) {
+                        authenticator.signedInUser.trim()
+                    } else {
+                        preferences.savedUserId.trim()
                     }
-                    loaded to cachedProfile(loaded)
+                    val (snapshot, archive) = synchronized(cacheLifecycleLock) {
+                        val loaded = cacheRepository.loadForAccount(currentAccountId)
+                        val archiveAccountId = loaded?.studentId ?: currentAccountId
+                        val cachedArchive = if (archiveAccountId.isBlank()) {
+                            cacheStore.loadPageArchive()
+                        } else {
+                            cacheStore.loadPageArchiveForAccount(archiveAccountId)
+                        }
+                        val matchingArchive = cachedArchive?.takeIf { archive ->
+                            loaded == null || OfflineHomeAccountPolicy.belongsToAccount(
+                                archive.studentId,
+                                loaded.studentId
+                            )
+                        }
+                        loaded to matchingArchive
+                    }
+                    LoadedHomeCache(
+                        snapshot = snapshot,
+                        profile = cachedProfile(snapshot),
+                        archiveFile = archive?.let(::materializeCachedArchive),
+                        archiveStudentId = archive?.studentId,
+                        archiveSavedAtMillis = archive?.savedAtMillis ?: 0L
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
-                null to null
+                LoadedHomeCache(null, null, null, null, 0L)
             }
 
-            if (generationAtStart == offlineCacheGeneration && !userSignedOutManually && snapshot != null) {
-                val currentSnapshot = _offlineSnapshot.value
-                val cachedSnapshotIsNewer = currentSnapshot == null ||
-                    snapshot.lastSyncedAtMillis >= currentSnapshot.lastSyncedAtMillis
-                if (cachedSnapshotIsNewer) {
-                    _offlineSnapshot.value = snapshot
-                    if (cachedProfile != null) _profile.value = cachedProfile
+            var unclaimedArchiveFile = result.archiveFile
+            val currentAuthenticatedId = if (authenticator.authState.value is PortalAuthState.Authenticated) {
+                authenticator.signedInUser.trim()
+            } else {
+                ""
+            }
+            val resultAccountMismatch = currentAuthenticatedId.isNotBlank() && (
+                result.snapshot?.let { snapshot ->
+                    OfflineHomeAccountPolicy.mustClearForAccountMismatch(snapshot.studentId, currentAuthenticatedId)
+                } == true || result.archiveStudentId?.let { archiveId ->
+                    OfflineHomeAccountPolicy.mustClearForAccountMismatch(archiveId, currentAuthenticatedId)
+                } == true
+            )
+            if (generationAtStart == offlineCacheGeneration && !userSignedOutManually && resultAccountMismatch) {
+                unclaimedArchiveFile?.delete()
+                unclaimedArchiveFile = null
+                clearOfflineSnapshot()
+            } else if (generationAtStart == offlineCacheGeneration && !userSignedOutManually) {
+                result.snapshot?.let { snapshot ->
+                    val currentSnapshot = _offlineSnapshot.value
+                    val loadedSnapshotIsNewer = currentSnapshot == null ||
+                        snapshot.lastSyncedAtMillis >= currentSnapshot.lastSyncedAtMillis
+                    if (loadedSnapshotIsNewer) {
+                        _offlineSnapshot.value = snapshot
+                        result.profile?.let { _profile.value = it }
+                    }
+                }
+                result.archiveFile?.let { archiveFile ->
+                    if (result.archiveSavedAtMillis >= cachedHomeArchiveSavedAtMillis) {
+                        val previousPath = _cachedHomeArchivePath.value
+                        _cachedHomeArchivePath.value = archiveFile.absolutePath
+                        cachedHomeArchiveStudentId = result.archiveStudentId
+                        cachedHomeArchiveSavedAtMillis = result.archiveSavedAtMillis
+                        if (previousPath != null && previousPath != archiveFile.absolutePath) File(previousPath).delete()
+                        unclaimedArchiveFile = null
+                    }
                 }
             }
+            unclaimedArchiveFile?.delete()
             _cacheLoaded.value = true
             resolveStartupState()
         }
     }
+
+    private fun materializeCachedArchive(archive: CachedHomePageArchive): File? = runCatching {
+        val directory = getApplication<Application>().cacheDir
+        directory.listFiles()
+            ?.filter { it.name.startsWith(OFFLINE_ARCHIVE_TEMP_PREFIX) }
+            ?.forEach { it.delete() }
+        File.createTempFile(OFFLINE_ARCHIVE_TEMP_PREFIX, ".mht", directory).apply {
+            writeBytes(archive.archiveBytes)
+            setReadable(true, true)
+        }
+    }.getOrNull()
 
     private fun resolveStartupState() {
         if (!_cacheLoaded.value) return
@@ -176,7 +251,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         val authState = authenticator.authState.value
         val internetAvailable = hasInternetConnection()
         val shouldShowCachedHome = OfflineHomeStartupPolicy.shouldShowCachedHome(
-            hasCachedHome = _offlineSnapshot.value != null,
+            hasCachedHome = _cachedHomeArchivePath.value != null,
             internetAvailable = internetAvailable,
             userSignedOutManually = userSignedOutManually,
             manualLoginInProgress = manualLoginRequested,
@@ -204,7 +279,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun showCachedHome() {
-        if (_offlineSnapshot.value == null) {
+        if (_cachedHomeArchivePath.value == null) {
             showLoginScreen()
             return
         }
@@ -235,9 +310,15 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrDefault(false)
 
     private fun clearOfflineSnapshot() {
+        pageArchiveSaveJob?.cancel()
         synchronized(cacheLifecycleLock) {
             offlineCacheGeneration += 1L
             cacheRepository.clear()
+            _cachedHomeArchivePath.value?.let { File(it).delete() }
+            _cachedHomeArchivePath.value = null
+            cachedHomeArchiveStudentId = null
+            _cachedHomeVisible.value = false
+            cachedHomeArchiveSavedAtMillis = 0L
             _offlineSnapshot.value = null
             _profile.value = null
         }
@@ -256,9 +337,13 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         _startupReady.value = true
         val authenticatedId = authenticator.signedInUser.trim()
         val previousSnapshot = _offlineSnapshot.value
-        if (previousSnapshot != null &&
-            OfflineHomeAccountPolicy.mustClearForAccountMismatch(previousSnapshot.studentId, authenticatedId)
-        ) {
+        val archiveAccountMismatch = cachedHomeArchiveStudentId?.let { cachedId ->
+            OfflineHomeAccountPolicy.mustClearForAccountMismatch(cachedId, authenticatedId)
+        } == true
+        val snapshotAccountMismatch = previousSnapshot?.let { snapshot ->
+            OfflineHomeAccountPolicy.mustClearForAccountMismatch(snapshot.studentId, authenticatedId)
+        } == true
+        if (snapshotAccountMismatch || archiveAccountMismatch) {
             cacheSyncJob?.cancel()
             clearOfflineSnapshot()
         }
@@ -308,7 +393,15 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                                 null
                             }
                         }
-                        profileRequest.await() to homeRequest.await()
+                        val liveProfile = profileRequest.await()
+                        val fetchedSnapshot = homeRequest.await()
+                        val cachedSnapshot = fetchedSnapshot?.copy(
+                            studentName = liveProfile?.fullName?.takeIf { it.isNotBlank() }
+                                ?: fetchedSnapshot.studentName,
+                            avatarJpegBase64 = encodeCachedAvatar(liveProfile?.avatar)
+                                ?: fetchedSnapshot.avatarJpegBase64
+                        )
+                        liveProfile to cachedSnapshot
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -349,6 +442,86 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Called after the live Home WebView has finished saving its self-contained MHTML page. */
+    fun cacheHomeArchive(archiveFile: File) {
+        val signedInUser = authenticator.signedInUser.trim()
+        if (signedInUser.isEmpty() || authenticator.authState.value !is PortalAuthState.Authenticated) {
+            archiveFile.delete()
+            return
+        }
+
+        pageArchiveSaveJob?.cancel()
+        val generationAtStart = offlineCacheGeneration
+        val savedAtMillis = System.currentTimeMillis()
+        pageArchiveSaveJob = viewModelScope.launch {
+            val saved = try {
+                withContext(Dispatchers.IO) {
+                    val archiveSize = archiveFile.length()
+                    if (archiveSize !in 1L..MAX_HOME_ARCHIVE_BYTES.toLong()) {
+                        false
+                    } else {
+                        synchronized(cacheLifecycleLock) {
+                            if (generationAtStart != offlineCacheGeneration || userSignedOutManually ||
+                                !authenticator.signedInUser.trim().equals(signedInUser, ignoreCase = true) ||
+                                authenticator.authState.value !is PortalAuthState.Authenticated
+                            ) {
+                                false
+                            } else {
+                                cacheStore.savePageArchive(signedInUser, archiveFile, savedAtMillis)
+                                true
+                            }
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                archiveFile.delete()
+                throw cancelled
+            } catch (_: Throwable) {
+                false
+            }
+
+            if (saved && generationAtStart == offlineCacheGeneration && !userSignedOutManually &&
+                authenticator.signedInUser.trim().equals(signedInUser, ignoreCase = true)
+            ) {
+                val previousPath = _cachedHomeArchivePath.value
+                _cachedHomeArchivePath.value = archiveFile.absolutePath
+                cachedHomeArchiveStudentId = signedInUser
+                cachedHomeArchiveSavedAtMillis = savedAtMillis
+                if (previousPath != null && previousPath != archiveFile.absolutePath) File(previousPath).delete()
+                if (_cacheLoaded.value) resolveStartupState()
+            } else {
+                archiveFile.delete()
+            }
+        }
+    }
+
+    private fun encodeCachedAvatar(bitmap: Bitmap?): String? {
+        bitmap ?: return null
+        return runCatching {
+            val longestSide = maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
+            val scale = minOf(1f, MAX_CACHED_AVATAR_SIDE.toFloat() / longestSide)
+            val image = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                bitmap
+            }
+            val output = ByteArrayOutputStream()
+            try {
+                check(image.compress(Bitmap.CompressFormat.JPEG, 82, output))
+                val encoded = output.toByteArray()
+                if (encoded.isEmpty() || encoded.size > MAX_CACHED_AVATAR_BYTES) null
+                else Base64.encodeToString(encoded, Base64.NO_WRAP)
+            } finally {
+                if (image !== bitmap) image.recycle()
+            }
+        }.getOrNull()
+    }
+
     private fun startAutomaticSignIn() {
         if (userSignedOutManually ||
             !preferences.autoSignIn ||
@@ -372,7 +545,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         val password = preferences.savedPassword
         val attemptGeneration = ++autoSignInGeneration
         _silentAutoSignIn.value = true
-        if (_offlineSnapshot.value != null) {
+        if (_cachedHomeArchivePath.value != null) {
             _cachedHomeVisible.value = true
             _startupReady.value = true
         } else {
@@ -477,9 +650,13 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         val normalizedId = studentId.trim()
         if (normalizedId.isEmpty() || password.isEmpty()) return
         val existingSnapshot = _offlineSnapshot.value
-        if (existingSnapshot != null &&
-            OfflineHomeAccountPolicy.mustClearForAccountMismatch(existingSnapshot.studentId, normalizedId)
-        ) {
+        val snapshotAccountMismatch = existingSnapshot?.let { snapshot ->
+            OfflineHomeAccountPolicy.mustClearForAccountMismatch(snapshot.studentId, normalizedId)
+        } == true
+        val archiveAccountMismatch = cachedHomeArchiveStudentId?.let { cachedId ->
+            OfflineHomeAccountPolicy.mustClearForAccountMismatch(cachedId, normalizedId)
+        } == true
+        if (snapshotAccountMismatch || archiveAccountMismatch) {
             cacheSyncJob?.cancel()
             clearOfflineSnapshot()
         }
@@ -548,12 +725,24 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         loginJob?.cancel()
         cacheLoadJob?.cancel()
         cacheSyncJob?.cancel()
+        pageArchiveSaveJob?.cancel()
+        _cachedHomeArchivePath.value?.let { File(it).delete() }
+        _cachedHomeArchivePath.value = null
+        cachedHomeArchiveStudentId = null
         if (connectivityCallbackRegistered) {
             runCatching { connectivityManager?.unregisterNetworkCallback(connectivityCallback) }
             connectivityCallbackRegistered = false
         }
         super.onCleared()
     }
+
+    private data class LoadedHomeCache(
+        val snapshot: OfflineHomeSnapshot?,
+        val profile: StudentProfile?,
+        val archiveFile: File?,
+        val archiveStudentId: String?,
+        val archiveSavedAtMillis: Long
+    )
 
     private sealed interface PendingCredentialAction {
         data class Save(val studentId: String, val password: String) : PendingCredentialAction
@@ -563,5 +752,9 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val MAX_AUTO_CAPTCHA_ATTEMPTS = 3
         const val AUTO_AUTH_REQUEST_TIMEOUT_MILLIS = 10_000L
+        const val MAX_HOME_ARCHIVE_BYTES = 24 * 1024 * 1024
+        const val MAX_CACHED_AVATAR_SIDE = 256
+        const val MAX_CACHED_AVATAR_BYTES = 384 * 1024
+        const val OFFLINE_ARCHIVE_TEMP_PREFIX = "aiub_cached_home_"
     }
 }

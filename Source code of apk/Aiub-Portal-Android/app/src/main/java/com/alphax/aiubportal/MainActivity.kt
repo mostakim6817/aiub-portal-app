@@ -90,7 +90,6 @@ import com.alphax.aiubportal.ui.components.rememberHapticController
 import com.alphax.aiubportal.ui.portal.PortalWebSession
 import com.alphax.aiubportal.ui.screens.DownloadsTabScreen
 import com.alphax.aiubportal.ui.screens.LoginScreen
-import com.alphax.aiubportal.ui.screens.OfflineHomeScreen
 import com.alphax.aiubportal.ui.screens.PortalTabScreen
 import com.alphax.aiubportal.ui.screens.SettingsTabScreen
 import com.alphax.aiubportal.ui.theme.PortalTheme
@@ -108,7 +107,7 @@ class MainActivity : ComponentActivity() {
             val authState by vm.authenticator.authState.collectAsState()
             val startupReady by vm.startupReady.collectAsState()
             val cachedHomeVisible by vm.cachedHomeVisible.collectAsState()
-            val offlineSnapshot by vm.offlineSnapshot.collectAsState()
+            val cachedHomeArchivePath by vm.cachedHomeArchivePath.collectAsState()
             val isDark = when (settings.themeMode) {
                 "dark" -> true
                 "light" -> false
@@ -128,8 +127,8 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalFeedbackHaptics provides settings.hapticsEnabled) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         val destination = when {
-                            cachedHomeVisible && offlineSnapshot != null -> "cachedHome"
-                            authState is PortalAuthState.Authenticated -> "live"
+                            cachedHomeVisible && cachedHomeArchivePath != null -> "portal"
+                            authState is PortalAuthState.Authenticated -> "portal"
                             !startupReady -> "startup"
                             else -> "login"
                         }
@@ -147,8 +146,12 @@ class MainActivity : ComponentActivity() {
                         ) { screen ->
                             when (screen) {
                                 "startup" -> StartupScreen()
-                                "cachedHome" -> offlineSnapshot?.let { OfflineHomeScreen(vm, it) } ?: LoginScreen(vm)
-                                "live" -> AuthenticatedShell(vm, launchTab, isDark)
+                                "portal" -> AuthenticatedShell(
+                                    vm,
+                                    launchTab,
+                                    isDark,
+                                    offlineHomeArchivePath = cachedHomeArchivePath.takeIf { cachedHomeVisible }
+                                )
                                 else -> LoginScreen(vm)
                             }
                         }
@@ -183,9 +186,14 @@ private val appDestinations = listOf(
 )
 
 @Composable
-private fun AuthenticatedShell(vm: PortalViewModel, launchTab: String?, darkTheme: Boolean) {
-    var selectedTab by rememberSaveable {
-        mutableStateOf(if (launchTab == "downloads") "downloads" else "portal")
+private fun AuthenticatedShell(
+    vm: PortalViewModel,
+    launchTab: String?,
+    darkTheme: Boolean,
+    offlineHomeArchivePath: String? = null
+) {
+    var selectedTab by rememberSaveable(offlineHomeArchivePath != null) {
+        mutableStateOf(if (offlineHomeArchivePath == null && launchTab == "downloads") "downloads" else "portal")
     }
     val snackbarHost = remember { SnackbarHostState() }
     val haptics = rememberHapticController()
@@ -292,6 +300,7 @@ private fun AuthenticatedShell(vm: PortalViewModel, launchTab: String?, darkThem
                 vm = vm,
                 isActiveTab = selectedTab == "portal",
                 darkTheme = darkTheme,
+                offlineHomeArchivePath = offlineHomeArchivePath,
                 onOpenSettings = {
                     haptics.tick()
                     selectedTab = "settings"

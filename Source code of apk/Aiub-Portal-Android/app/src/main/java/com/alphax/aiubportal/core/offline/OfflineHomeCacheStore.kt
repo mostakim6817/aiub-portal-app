@@ -14,66 +14,55 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.FilterOutputStream
+import java.io.OutputStream
 import java.security.InvalidKeyException
 import java.security.KeyStore
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
+import javax.crypto.CipherOutputStream
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Small, encrypted, app-private cache for the last successfully authenticated home snapshot. */
+/** Encrypted, app-private cache for the last authenticated Home snapshot and full rendered page. */
 class OfflineHomeCacheStore(context: Context) : OfflineHomeSnapshotStorage {
 
     private val appContext = context.applicationContext
     private val cacheFile = File(appContext.noBackupFilesDir, CACHE_FILE_NAME)
     private val atomicCacheFile = AtomicFile(cacheFile)
+    private val archiveFile = File(appContext.noBackupFilesDir, ARCHIVE_FILE_NAME)
+    private val atomicArchiveFile = AtomicFile(archiveFile)
 
     @Synchronized
     override fun load(): OfflineHomeSnapshot? {
-        val backupFile = File(cacheFile.path + ".bak")
-        if (!cacheFile.exists() && !backupFile.exists()) return null
+        if (!hasAtomicFile(cacheFile)) return null
         return try {
-            val recoverableFile = if (backupFile.isFile) backupFile else cacheFile
-            require(recoverableFile.length() in MIN_ENVELOPE_BYTES.toLong()..MAX_CACHE_BYTES.toLong()) {
-                "Invalid offline cache size"
-            }
-            val bytes = atomicCacheFile.openRead().use { it.readBytes() }
-            require(bytes.size in MIN_ENVELOPE_BYTES..MAX_CACHE_BYTES) { "Invalid offline cache size" }
-            val input = DataInputStream(ByteArrayInputStream(bytes))
-            require(input.readInt() == ENVELOPE_MAGIC) { "Unsupported offline cache format" }
-            val ivLength = input.readUnsignedByte()
-            require(ivLength in MIN_IV_BYTES..MAX_IV_BYTES) { "Invalid encryption nonce" }
-            val iv = ByteArray(ivLength)
-            input.readFully(iv)
-            val encrypted = input.readBytes()
-            require(encrypted.isNotEmpty()) { "Empty encrypted cache" }
-
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-            decodeSnapshot(cipher.doFinal(encrypted).toString(Charsets.UTF_8))
+            val plaintext = readEncryptedFile(atomicCacheFile, cacheFile, MAX_CACHE_BYTES)
+            decodeSnapshot(plaintext.toString(Charsets.UTF_8))
         } catch (_: KeyPermanentlyInvalidatedException) {
-            discardCache()
+            discardAllCacheFiles()
             deleteKey()
             null
         } catch (_: InvalidKeyException) {
-            discardCache()
+            discardAllCacheFiles()
             deleteKey()
             null
         } catch (_: AEADBadTagException) {
-            discardCache()
+            discardAllCacheFiles()
             null
         } catch (_: IllegalArgumentException) {
-            discardCache()
+            discardAllCacheFiles()
             null
         } catch (_: JSONException) {
-            discardCache()
+            discardAllCacheFiles()
             null
         } catch (_: EOFException) {
-            discardCache()
+            discardAllCacheFiles()
             null
         } catch (_: Exception) {
-            // A transient file or keystore failure must not destroy the last good cached Home.
+            // Transient disk or Keystore failures must not destroy the last good snapshot/archive.
             null
         }
     }
@@ -86,43 +75,189 @@ class OfflineHomeCacheStore(context: Context) : OfflineHomeSnapshotStorage {
         require(snapshot.avatarJpegBase64.orEmpty().length <= MAX_AVATAR_BASE64_CHARS) { "Avatar cache is too large" }
 
         val plaintext = encodeSnapshot(snapshot).toByteArray(Charsets.UTF_8)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val encrypted = cipher.doFinal(plaintext)
-        val iv = cipher.iv
-        val envelope = ByteArrayOutputStream().use { bytes ->
-            DataOutputStream(bytes).use { output ->
-                output.writeInt(ENVELOPE_MAGIC)
-                output.writeByte(iv.size)
-                output.write(iv)
-                output.write(encrypted)
-                output.flush()
-            }
-            bytes.toByteArray()
-        }
+        val envelope = encryptEnvelope(plaintext)
         require(envelope.size <= MAX_CACHE_BYTES) { "Offline snapshot is too large" }
+        writeAtomically(atomicCacheFile, cacheFile, envelope)
+    }
 
-        cacheFile.parentFile?.mkdirs()
-        val stream = atomicCacheFile.startWrite()
+    /** Stores the exact rendered Home document from WebView as an encrypted MHTML archive. */
+    @Synchronized
+    fun savePageArchive(
+        studentId: String,
+        archiveBytes: ByteArray,
+        savedAtMillis: Long = System.currentTimeMillis()
+    ) {
+        val plaintext = OfflineHomePageArchiveCodec.encode(
+            CachedHomePageArchive(studentId, savedAtMillis, archiveBytes)
+        )
+        val envelope = encryptEnvelope(plaintext)
+        require(envelope.size <= MAX_HOME_ARCHIVE_ENVELOPE_BYTES) { "Encrypted Home archive is too large" }
+        writeAtomically(atomicArchiveFile, archiveFile, envelope)
+    }
+
+    /** Streams a WebView archive into the encrypted cache to avoid holding several 24 MB copies. */
+    @Synchronized
+    fun savePageArchive(studentId: String, sourceFile: File, savedAtMillis: Long = System.currentTimeMillis()) {
+        val accountId = studentId.trim()
+        val archiveSize = sourceFile.length()
+        require(sourceFile.isFile && archiveSize in 1L..OfflineHomePageArchiveCodec.MAX_ARCHIVE_BYTES.toLong()) {
+            "Home archive is missing, empty, or too large"
+        }
+        require(accountId.isNotEmpty()) { "Cannot cache a Home archive without an account ID" }
+        require(accountId.length <= OfflineHomePageArchiveCodec.MAX_ACCOUNT_ID_CHARS) {
+            "Home archive account ID is too long"
+        }
+
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+            init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        }
+        val iv = cipher.iv
+        require(iv.size in MIN_IV_BYTES..MAX_IV_BYTES) { "Invalid encryption nonce" }
+        archiveFile.parentFile?.mkdirs()
+        val stream = atomicArchiveFile.startWrite()
         try {
-            stream.write(envelope)
+            DataOutputStream(stream).apply {
+                writeInt(ENVELOPE_MAGIC)
+                writeByte(iv.size)
+                write(iv)
+                flush()
+            }
+            DataOutputStream(CipherOutputStream(NonClosingOutputStream(stream), cipher)).use { output ->
+                OfflineHomePageArchiveCodec.writePayloadHeader(output, accountId, savedAtMillis, archiveSize.toInt())
+                val copied = sourceFile.inputStream().use { input -> input.copyTo(output) }
+                require(copied == archiveSize) { "Home archive changed while it was being cached" }
+            }
             stream.fd.sync()
-            atomicCacheFile.finishWrite(stream)
+            atomicArchiveFile.finishWrite(stream)
         } catch (error: Throwable) {
-            atomicCacheFile.failWrite(stream)
+            atomicArchiveFile.failWrite(stream)
             throw error
+        }
+    }
+
+    /** Returns an archive only when it belongs to the account whose snapshot was validated. */
+    @Synchronized
+    fun loadPageArchiveForAccount(studentId: String): CachedHomePageArchive? {
+        val accountId = studentId.trim()
+        if (accountId.isEmpty()) return null
+        return loadPageArchiveInternal(accountId)
+    }
+
+    /** Used only when there is no remembered ID or snapshot to compare against. */
+    @Synchronized
+    fun loadPageArchive(): CachedHomePageArchive? = loadPageArchiveInternal(expectedStudentId = null)
+
+    private fun loadPageArchiveInternal(expectedStudentId: String?): CachedHomePageArchive? {
+        if (!hasAtomicFile(archiveFile)) return null
+        return try {
+            val plaintext = readEncryptedFile(
+                atomicArchiveFile,
+                archiveFile,
+                MAX_HOME_ARCHIVE_ENVELOPE_BYTES
+            )
+            OfflineHomePageArchiveCodec.decode(plaintext, expectedStudentId)
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            discardAllCacheFiles()
+            deleteKey()
+            null
+        } catch (_: InvalidKeyException) {
+            discardAllCacheFiles()
+            deleteKey()
+            null
+        } catch (_: AEADBadTagException) {
+            discardArchiveFile()
+            null
+        } catch (_: IllegalArgumentException) {
+            discardArchiveFile()
+            null
+        } catch (_: EOFException) {
+            discardArchiveFile()
+            null
+        } catch (_: Exception) {
+            // Preserve the encrypted file if the filesystem or Keystore is temporarily unavailable.
+            null
         }
     }
 
     @Synchronized
     override fun clear() {
-        atomicCacheFile.delete()
-        File(cacheFile.parentFile, "$CACHE_FILE_NAME.tmp").delete()
+        discardAllCacheFiles()
         deleteKey()
     }
 
-    private fun discardCache() {
+    private fun readEncryptedFile(atomicFile: AtomicFile, baseFile: File, maxSize: Int): ByteArray {
+        val backupFile = File(baseFile.path + ".bak")
+        if (!baseFile.exists() && !backupFile.exists()) throw FileNotFoundException(baseFile.path)
+        val recoverableFile = if (backupFile.isFile) backupFile else baseFile
+        require(recoverableFile.length() in MIN_ENVELOPE_BYTES.toLong()..maxSize.toLong()) {
+            "Invalid encrypted cache size"
+        }
+
+        val envelope = atomicFile.openRead().use { it.readBytes() }
+        require(envelope.size in MIN_ENVELOPE_BYTES..maxSize) { "Invalid encrypted cache size" }
+        val input = DataInputStream(ByteArrayInputStream(envelope))
+        require(input.readInt() == ENVELOPE_MAGIC) { "Unsupported encrypted cache format" }
+        val ivLength = input.readUnsignedByte()
+        require(ivLength in MIN_IV_BYTES..MAX_IV_BYTES) { "Invalid encryption nonce" }
+        val iv = ByteArray(ivLength)
+        input.readFully(iv)
+        val encrypted = input.readBytes()
+        require(encrypted.isNotEmpty()) { "Empty encrypted cache" }
+
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        return cipher.doFinal(encrypted)
+    }
+
+    private fun encryptEnvelope(plaintext: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(plaintext)
+        val iv = cipher.iv
+        require(iv.size in MIN_IV_BYTES..MAX_IV_BYTES) { "Invalid encryption nonce" }
+        return ByteArrayOutputStream().use { bytes ->
+            DataOutputStream(bytes).use { output ->
+                output.writeInt(ENVELOPE_MAGIC)
+                output.writeByte(iv.size)
+                output.write(iv)
+                output.write(encrypted)
+            }
+            bytes.toByteArray()
+        }
+    }
+
+    private fun writeAtomically(atomicFile: AtomicFile, baseFile: File, contents: ByteArray) {
+        baseFile.parentFile?.mkdirs()
+        val stream = atomicFile.startWrite()
+        try {
+            stream.write(contents)
+            stream.fd.sync()
+            atomicFile.finishWrite(stream)
+        } catch (error: Throwable) {
+            atomicFile.failWrite(stream)
+            throw error
+        }
+    }
+
+    private class NonClosingOutputStream(output: OutputStream) : FilterOutputStream(output) {
+        override fun close() {
+            flush()
+        }
+    }
+
+    private fun hasAtomicFile(baseFile: File): Boolean =
+        baseFile.isFile || File(baseFile.path + ".bak").isFile
+
+    private fun discardAllCacheFiles() {
         runCatching { atomicCacheFile.delete() }
+        runCatching { atomicArchiveFile.delete() }
+        runCatching { File(cacheFile.path + ".tmp").delete() }
+        runCatching { File(archiveFile.path + ".tmp").delete() }
+    }
+
+    private fun discardArchiveFile() {
+        runCatching { atomicArchiveFile.delete() }
+        runCatching { File(archiveFile.path + ".tmp").delete() }
     }
 
     private fun deleteKey() {
@@ -238,6 +373,7 @@ class OfflineHomeCacheStore(context: Context) : OfflineHomeSnapshotStorage {
 
     private companion object {
         const val CACHE_FILE_NAME = "offline_home_v1.enc"
+        const val ARCHIVE_FILE_NAME = "offline_home_page_v1.enc"
         const val KEY_ALIAS = "aiub_offline_home_cache_v1"
         const val ANDROID_KEY_STORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -247,6 +383,7 @@ class OfflineHomeCacheStore(context: Context) : OfflineHomeSnapshotStorage {
         const val MAX_IV_BYTES = 16
         const val MIN_ENVELOPE_BYTES = 4 + 1 + MIN_IV_BYTES + 16
         const val MAX_CACHE_BYTES = 2 * 1024 * 1024
+        const val MAX_HOME_ARCHIVE_ENVELOPE_BYTES = OfflineHomePageArchiveCodec.MAX_ARCHIVE_BYTES + 1_024
         const val MAX_AVATAR_BASE64_CHARS = 512 * 1024
         const val MAX_WEEKLY_DAYS = 7
         const val MAX_DATED_DAYS = 32

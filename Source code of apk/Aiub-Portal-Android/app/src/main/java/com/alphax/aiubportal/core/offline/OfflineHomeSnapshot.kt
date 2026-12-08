@@ -20,6 +20,12 @@ data class WeeklyClassSchedule(
     val classes: List<CourseScheduleItem>
 )
 
+data class CachedHomePageArchive(
+    val studentId: String,
+    val savedAtMillis: Long,
+    val archiveBytes: ByteArray
+)
+
 data class OfflineHomeSnapshot(
     val studentId: String,
     val studentName: String,

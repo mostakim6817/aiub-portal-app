@@ -95,9 +95,14 @@ fun PortalTabScreen(
     vm: PortalViewModel,
     isActiveTab: Boolean = true,
     darkTheme: Boolean = true,
+    offlineHomeArchivePath: String? = null,
     onOpenSettings: () -> Unit = {}
 ) {
     val profile by vm.profile.collectAsState()
+    val authState by vm.authenticator.authState.collectAsState()
+    val portalStartUrl = remember(authState) {
+        PortalSessionClient.resolvePortalUrl(vm.authenticator.entryUrl)
+    }
     val haptics = rememberHapticController()
     val progress by PortalWebSession.loadFraction.collectAsState()
     val rawTitle by PortalWebSession.pageTitle.collectAsState()
@@ -118,7 +123,9 @@ fun PortalTabScreen(
     var profileModalOpen by remember { mutableStateOf(false) }
     var noticesModalOpen by remember { mutableStateOf(false) }
 
-    val onHomePage = remember(currentUrl) { isHomeDashboardUrl(currentUrl) }
+    val onHomePage = remember(currentUrl, offlineHomeArchivePath) {
+        offlineHomeArchivePath != null || isHomeDashboardUrl(currentUrl)
+    }
     val sectionLabel = remember(currentUrl, rawTitle) { resolveSectionTitle(currentUrl, rawTitle) }
 
     val fileCallbackHolder = remember { arrayOfNulls<ValueCallback<Array<Uri>>>(1) }
@@ -137,6 +144,7 @@ fun PortalTabScreen(
         PortalWebSession.onRequestSettingsTab = onOpenSettings
         PortalWebSession.onSettingsSyncedFromWeb = { vm.syncExtensionTogglesFromStore() }
         PortalWebSession.onOpenInAppNotice = { url, title -> PortalWebSession.showNoticeOverlay(url, title) }
+        PortalWebSession.onHomeArchiveSaved = vm::cacheHomeArchive
         PortalWebSession.onOpenFilePicker = { params, callback ->
             fileCallbackHolder[0]?.onReceiveValue(null)
             fileCallbackHolder[0] = callback
@@ -156,9 +164,18 @@ fun PortalTabScreen(
             PortalWebSession.onRequestSettingsTab = null
             PortalWebSession.onSettingsSyncedFromWeb = null
             PortalWebSession.onOpenInAppNotice = null
+            PortalWebSession.onHomeArchiveSaved = null
             PortalWebSession.onOpenFilePicker = null
             fileCallbackHolder[0]?.onReceiveValue(null)
             fileCallbackHolder[0] = null
+        }
+    }
+
+    LaunchedEffect(offlineHomeArchivePath, portalStartUrl) {
+        if (offlineHomeArchivePath != null) {
+            PortalWebSession.showOfflineHomeArchive(offlineHomeArchivePath)
+        } else {
+            PortalWebSession.returnToOnlinePortal(portalStartUrl)
         }
     }
 
@@ -405,15 +422,18 @@ fun PortalTabScreen(
                     factory = { ctx ->
                         val wv = PortalWebSession.obtainWebView(
                             ctx,
-                            PortalSessionClient.resolvePortalUrl(vm.authenticator.entryUrl),
-                            darkTheme
+                            portalStartUrl,
+                            darkTheme,
+                            offlineHomeArchivePath = offlineHomeArchivePath
                         )
                         (wv.parent as? ViewGroup)?.removeView(wv)
                         val swipe = SwipeRefreshLayout(ctx).apply {
                             addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                             setColorSchemeColors(refreshAccent)
                             setDistanceToTriggerSync((130 * ctx.resources.displayMetrics.density).toInt())
-                            setOnChildScrollUpCallback { _, _ -> PortalWebSession.swipeRefreshLocked || wv.canScrollVertically(-1) }
+                            setOnChildScrollUpCallback { _, _ ->
+                                PortalWebSession.swipeRefreshLocked || PortalWebSession.activeWebView?.canScrollVertically(-1) == true
+                            }
                             setOnRefreshListener { PortalWebSession.reloadIfRegistrationHelperStopped() }
                             visibility = if (isActiveTab && openNotice == null) View.VISIBLE else View.INVISIBLE
                         }
@@ -421,6 +441,25 @@ fun PortalTabScreen(
                         swipe
                     },
                     update = { swipe ->
+                        if (PortalWebSession.activeWebView == null) {
+                            val wv = PortalWebSession.obtainWebView(
+                                swipe.context,
+                                portalStartUrl,
+                                darkTheme,
+                                offlineHomeArchivePath = offlineHomeArchivePath
+                            )
+                            (wv.parent as? ViewGroup)?.removeView(wv)
+                            swipe.removeAllViews()
+                            swipe.addView(
+                                wv,
+                                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                            )
+                            swipe.setOnChildScrollUpCallback { _, _ ->
+                                PortalWebSession.swipeRefreshLocked ||
+                                    PortalWebSession.activeWebView?.canScrollVertically(-1) == true
+                            }
+                            PortalWebSession.pullToRefresh = swipe
+                        }
                         swipe.visibility = if (isActiveTab && openNotice == null) View.VISIBLE else View.INVISIBLE
                     }
                 )
