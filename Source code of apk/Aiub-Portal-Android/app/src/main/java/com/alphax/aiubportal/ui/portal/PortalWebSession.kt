@@ -2271,33 +2271,3 @@ fun resolveSectionTitle(url: String, fallbackTitle: String): String {
             .ifBlank { "Aiub Portal" }
     }
 }
-   val path = runCatching { Uri.parse(url).path?.lowercase()?.trimEnd('/').orEmpty() }.getOrDefault("")
-    return path.isEmpty() ||
-        path == "/student" ||
-        path == "/student/home" ||
-        path.startsWith("/student/home/index")
-}
-
-fun resolveSectionTitle(url: String, fallbackTitle: String): String {
-    val path = runCatching { Uri.parse(url).path?.lowercase()?.trimEnd('/').orEmpty() }.getOrDefault("")
-    return when {
-        path.startsWith("/student/course") -> "Courses & Results"
-        path.startsWith("/student/gradereport/bycurriculum") -> "Grades by Curriculum"
-        path.startsWith("/student/gradereport") -> "Grade Report"
-        path.startsWith("/student/accounts") -> "Financials"
-        path.startsWith("/student/payment") -> "Payment History"
-        path.startsWith("/student/adrop") -> "Drop Application"
-        path.startsWith("/student/curriculum") -> "Curriculum"
-        path.startsWith("/student/examroutineschedule") -> "Exam Routine"
-        path.startsWith("/student/section/offered") -> "Offered Courses"
-        path.startsWith("/student/registration") || path.startsWith("/student/home/registration") -> "Registration"
-        path.startsWith("/student/home/profile") -> "My Profile"
-        path.startsWith("/student/home/classschedule") -> "Class Schedule"
-        path.startsWith("/student/credential/changepassword") -> "Change Password"
-        else -> fallbackTitle
-            .removeSuffix(" - AIUB Portal")
-            .removeSuffix(" | AIUB Portal")
-            .trim()
-            .ifBlank { "Aiub Portal" }
-    }
-}
