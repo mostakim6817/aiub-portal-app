@@ -1,7 +1,11 @@
 package com.alphax.aiubportal.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +17,7 @@ import com.alphax.aiubportal.core.profile.StudentProfileService
 import com.alphax.aiubportal.core.offline.OfflineHomeAccountPolicy
 import com.alphax.aiubportal.core.offline.OfflineHomeCacheRepository
 import com.alphax.aiubportal.core.offline.OfflineHomeCacheStore
+import com.alphax.aiubportal.core.offline.OfflineHomeStartupPolicy
 import com.alphax.aiubportal.core.offline.OfflineHomeSnapshot
 import com.alphax.aiubportal.core.offline.StudentHomeSnapshotService
 import com.alphax.aiubportal.core.registration.RegistrationHelperConfigParser
@@ -39,13 +44,14 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
 
     private val cacheStore = OfflineHomeCacheStore(app)
     private val cacheRepository = OfflineHomeCacheRepository(cacheStore)
-    private val _offlineSnapshot = MutableStateFlow(loadCurrentAccountCache())
+    private val _offlineSnapshot = MutableStateFlow<OfflineHomeSnapshot?>(null)
     val offlineSnapshot: StateFlow<OfflineHomeSnapshot?> = _offlineSnapshot
 
-    private val _startupReady = MutableStateFlow(
-        !preferences.autoSignIn || !preferences.hasSavedLogin ||
-            preferences.savedUserId.isBlank() || preferences.savedPassword.isBlank()
-    )
+    private val _cacheLoaded = MutableStateFlow(false)
+    private val _cachedHomeVisible = MutableStateFlow(false)
+    val cachedHomeVisible: StateFlow<Boolean> = _cachedHomeVisible
+
+    private val _startupReady = MutableStateFlow(false)
     val startupReady: StateFlow<Boolean> = _startupReady
 
     private val _silentAutoSignIn = MutableStateFlow(false)
@@ -57,19 +63,30 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
 
-    private val _profile = MutableStateFlow<StudentProfile?>(cachedProfile(_offlineSnapshot.value))
+    private val _profile = MutableStateFlow<StudentProfile?>(null)
     val profile: StateFlow<StudentProfile?> = _profile
 
     @Volatile
     private var userSignedOutManually = false
+    private var manualLoginRequested = false
     private var autoSignInGeneration = 0L
     private val cacheLifecycleLock = Any()
     @Volatile
     private var offlineCacheGeneration = 0L
     private var autoLoginJob: Job? = null
     private var loginJob: Job? = null
+    private var cacheLoadJob: Job? = null
     private var cacheSyncJob: Job? = null
     private var pendingCredentialAction: PendingCredentialAction? = null
+    private val connectivityManager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private var connectivityCallbackRegistered = false
+    private var lastKnownInternetAvailable = false
+    private val connectivityCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = dispatchConnectivityCheck()
+        override fun onLost(network: Network) = dispatchConnectivityCheck()
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) =
+            dispatchConnectivityCheck()
+    }
 
     init {
         DownloadRepository.initialize(app)
@@ -80,24 +97,142 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                 when (state) {
                     PortalAuthState.Authenticated -> handleAuthenticationSuccess()
                     is PortalAuthState.ChallengeRequired -> {
-                        // A captcha needs the existing login UI; successful automatic sign-in stays on splash.
                         _silentAutoSignIn.value = false
-                        _startupReady.value = true
+                        manualLoginRequested = false
+                        if (_cacheLoaded.value) resolveStartupState()
                     }
                     is PortalAuthState.Failed -> {
                         _silentAutoSignIn.value = false
-                        _startupReady.value = true
+                        manualLoginRequested = false
+                        if (_cacheLoaded.value) resolveStartupState()
                     }
                     else -> Unit
                 }
             }
         }
 
+        registerConnectivityMonitor()
+        loadCachedHomeAsync()
         startAutomaticSignIn()
     }
 
-    private fun loadCurrentAccountCache(): OfflineHomeSnapshot? =
-        runCatching { cacheRepository.loadForAccount(preferences.savedUserId) }.getOrNull()
+    private fun registerConnectivityMonitor() {
+        lastKnownInternetAvailable = hasInternetConnection()
+        val manager = connectivityManager ?: return
+        runCatching {
+            manager.registerDefaultNetworkCallback(connectivityCallback)
+            connectivityCallbackRegistered = true
+        }
+    }
+
+    private fun dispatchConnectivityCheck() {
+        viewModelScope.launch {
+            val internetAvailable = hasInternetConnection()
+            val connectionRestored = internetAvailable && !lastKnownInternetAvailable
+            lastKnownInternetAvailable = internetAvailable
+
+            if (connectionRestored && canAutoSignIn() &&
+                authenticator.authState.value !is PortalAuthState.Authenticated
+            ) {
+                startAutomaticSignIn()
+            }
+            if (_cacheLoaded.value) resolveStartupState()
+        }
+    }
+
+    private fun loadCachedHomeAsync() {
+        val generationAtStart = offlineCacheGeneration
+        cacheLoadJob = viewModelScope.launch {
+            val (snapshot, cachedProfile) = try {
+                withContext(Dispatchers.IO) {
+                    val loaded = synchronized(cacheLifecycleLock) {
+                        cacheRepository.loadForAccount(preferences.savedUserId)
+                    }
+                    loaded to cachedProfile(loaded)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null to null
+            }
+
+            if (generationAtStart == offlineCacheGeneration && !userSignedOutManually && snapshot != null) {
+                val currentSnapshot = _offlineSnapshot.value
+                val cachedSnapshotIsNewer = currentSnapshot == null ||
+                    snapshot.lastSyncedAtMillis >= currentSnapshot.lastSyncedAtMillis
+                if (cachedSnapshotIsNewer) {
+                    _offlineSnapshot.value = snapshot
+                    if (cachedProfile != null) _profile.value = cachedProfile
+                }
+            }
+            _cacheLoaded.value = true
+            resolveStartupState()
+        }
+    }
+
+    private fun resolveStartupState() {
+        if (!_cacheLoaded.value) return
+
+        val authState = authenticator.authState.value
+        val internetAvailable = hasInternetConnection()
+        val shouldShowCachedHome = OfflineHomeStartupPolicy.shouldShowCachedHome(
+            hasCachedHome = _offlineSnapshot.value != null,
+            internetAvailable = internetAvailable,
+            userSignedOutManually = userSignedOutManually,
+            manualLoginInProgress = manualLoginRequested,
+            automaticSignInInProgress =
+                (authState == PortalAuthState.Idle || authState is PortalAuthState.Busy) &&
+                    _silentAutoSignIn.value && autoLoginJob?.isActive == true,
+            networkFailure = authState is PortalAuthState.Failed &&
+                OfflineHomeStartupPolicy.isConnectivityFailure(authState.reason)
+        )
+        when {
+            userSignedOutManually -> showLoginScreen()
+            shouldShowCachedHome -> showCachedHome()
+            authState is PortalAuthState.Authenticated -> showLiveHome()
+            authState is PortalAuthState.ChallengeRequired -> showLoginScreen()
+            authState is PortalAuthState.Busy -> {
+                _cachedHomeVisible.value = false
+                _startupReady.value = manualLoginRequested
+            }
+            authState is PortalAuthState.Failed -> showLoginScreen()
+            canAutoSignIn() && internetAvailable -> {
+                if (autoLoginJob?.isActive != true) startAutomaticSignIn()
+            }
+            else -> showLoginScreen()
+        }
+    }
+
+    private fun showCachedHome() {
+        if (_offlineSnapshot.value == null) {
+            showLoginScreen()
+            return
+        }
+        _cachedHomeVisible.value = true
+        _startupReady.value = true
+    }
+
+    private fun showLiveHome() {
+        _cachedHomeVisible.value = false
+        _startupReady.value = true
+    }
+
+    private fun showLoginScreen() {
+        _cachedHomeVisible.value = false
+        _startupReady.value = true
+    }
+
+    private fun canAutoSignIn(): Boolean =
+        !userSignedOutManually && preferences.autoSignIn && preferences.hasSavedLogin &&
+            preferences.savedUserId.isNotBlank() && preferences.savedPassword.isNotBlank()
+
+    private fun hasInternetConnection(): Boolean = runCatching {
+        val manager = connectivityManager ?: return@runCatching false
+        val network = manager.activeNetwork ?: return@runCatching false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return@runCatching false
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }.getOrDefault(false)
 
     private fun clearOfflineSnapshot() {
         synchronized(cacheLifecycleLock) {
@@ -115,7 +250,9 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         userSignedOutManually = false
+        manualLoginRequested = false
         _silentAutoSignIn.value = false
+        _cachedHomeVisible.value = false
         _startupReady.value = true
         val authenticatedId = authenticator.signedInUser.trim()
         val previousSnapshot = _offlineSnapshot.value
@@ -220,7 +357,13 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             preferences.savedPassword.isBlank() ||
             authenticator.authState.value is PortalAuthState.Authenticated
         ) {
-            _startupReady.value = true
+            _silentAutoSignIn.value = false
+            if (_cacheLoaded.value) resolveStartupState()
+            return
+        }
+        if (!hasInternetConnection()) {
+            _silentAutoSignIn.value = false
+            if (_cacheLoaded.value) resolveStartupState()
             return
         }
         if (autoLoginJob?.isActive == true) return
@@ -229,7 +372,13 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         val password = preferences.savedPassword
         val attemptGeneration = ++autoSignInGeneration
         _silentAutoSignIn.value = true
-        _startupReady.value = false
+        if (_offlineSnapshot.value != null) {
+            _cachedHomeVisible.value = true
+            _startupReady.value = true
+        } else {
+            _cachedHomeVisible.value = false
+            _startupReady.value = false
+        }
         autoLoginJob = viewModelScope.launch {
             try {
                 authenticator.signIn(
@@ -248,7 +397,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                     authenticator.authState.value !is PortalAuthState.ChallengeRequired
                 ) {
                     _silentAutoSignIn.value = false
-                    _startupReady.value = true
+                    if (_cacheLoaded.value) resolveStartupState()
                 }
             }
         }
@@ -335,8 +484,10 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             clearOfflineSnapshot()
         }
         userSignedOutManually = false
+        manualLoginRequested = true
         autoSignInGeneration += 1L
         _silentAutoSignIn.value = false
+        _cachedHomeVisible.value = false
         _startupReady.value = true
         pendingCredentialAction = if (rememberOnDevice) {
             PendingCredentialAction.Save(normalizedId, password)
@@ -362,11 +513,13 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signOut() {
         userSignedOutManually = true
+        manualLoginRequested = false
         autoSignInGeneration += 1L
         autoLoginJob?.cancel()
         loginJob?.cancel()
         cacheSyncJob?.cancel()
         _silentAutoSignIn.value = false
+        _cachedHomeVisible.value = false
         _startupReady.value = true
         pendingCredentialAction = null
         preferences.wipeSavedCredentials()
@@ -393,7 +546,12 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         autoLoginJob?.cancel()
         loginJob?.cancel()
+        cacheLoadJob?.cancel()
         cacheSyncJob?.cancel()
+        if (connectivityCallbackRegistered) {
+            runCatching { connectivityManager?.unregisterNetworkCallback(connectivityCallback) }
+            connectivityCallbackRegistered = false
+        }
         super.onCleared()
     }
 

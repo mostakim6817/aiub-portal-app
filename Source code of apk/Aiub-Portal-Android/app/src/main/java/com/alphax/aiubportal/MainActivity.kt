@@ -90,6 +90,7 @@ import com.alphax.aiubportal.ui.components.rememberHapticController
 import com.alphax.aiubportal.ui.portal.PortalWebSession
 import com.alphax.aiubportal.ui.screens.DownloadsTabScreen
 import com.alphax.aiubportal.ui.screens.LoginScreen
+import com.alphax.aiubportal.ui.screens.OfflineHomeScreen
 import com.alphax.aiubportal.ui.screens.PortalTabScreen
 import com.alphax.aiubportal.ui.screens.SettingsTabScreen
 import com.alphax.aiubportal.ui.theme.PortalTheme
@@ -106,6 +107,8 @@ class MainActivity : ComponentActivity() {
             val settings by vm.settings.collectAsState()
             val authState by vm.authenticator.authState.collectAsState()
             val startupReady by vm.startupReady.collectAsState()
+            val cachedHomeVisible by vm.cachedHomeVisible.collectAsState()
+            val offlineSnapshot by vm.offlineSnapshot.collectAsState()
             val isDark = when (settings.themeMode) {
                 "dark" -> true
                 "light" -> false
@@ -125,8 +128,9 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalFeedbackHaptics provides settings.hapticsEnabled) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         val destination = when {
-                            !startupReady -> "startup"
+                            cachedHomeVisible && offlineSnapshot != null -> "cachedHome"
                             authState is PortalAuthState.Authenticated -> "live"
+                            !startupReady -> "startup"
                             else -> "login"
                         }
                         AnimatedContent(
@@ -143,6 +147,7 @@ class MainActivity : ComponentActivity() {
                         ) { screen ->
                             when (screen) {
                                 "startup" -> StartupScreen()
+                                "cachedHome" -> offlineSnapshot?.let { OfflineHomeScreen(vm, it) } ?: LoginScreen(vm)
                                 "live" -> AuthenticatedShell(vm, launchTab, isDark)
                                 else -> LoginScreen(vm)
                             }

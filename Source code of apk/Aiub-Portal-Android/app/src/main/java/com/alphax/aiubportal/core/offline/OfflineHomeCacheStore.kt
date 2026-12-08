@@ -3,16 +3,20 @@ package com.alphax.aiubportal.core.offline
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.util.AtomicFile
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -23,13 +27,18 @@ class OfflineHomeCacheStore(context: Context) : OfflineHomeSnapshotStorage {
 
     private val appContext = context.applicationContext
     private val cacheFile = File(appContext.noBackupFilesDir, CACHE_FILE_NAME)
-    private val temporaryFile = File(appContext.noBackupFilesDir, "$CACHE_FILE_NAME.tmp")
+    private val atomicCacheFile = AtomicFile(cacheFile)
 
     @Synchronized
     override fun load(): OfflineHomeSnapshot? {
-        if (!cacheFile.isFile) return null
+        val backupFile = File(cacheFile.path + ".bak")
+        if (!cacheFile.exists() && !backupFile.exists()) return null
         return try {
-            val bytes = FileInputStream(cacheFile).use { it.readBytes() }
+            val recoverableFile = if (backupFile.isFile) backupFile else cacheFile
+            require(recoverableFile.length() in MIN_ENVELOPE_BYTES.toLong()..MAX_CACHE_BYTES.toLong()) {
+                "Invalid offline cache size"
+            }
+            val bytes = atomicCacheFile.openRead().use { it.readBytes() }
             require(bytes.size in MIN_ENVELOPE_BYTES..MAX_CACHE_BYTES) { "Invalid offline cache size" }
             val input = DataInputStream(ByteArrayInputStream(bytes))
             require(input.readInt() == ENVELOPE_MAGIC) { "Unsupported offline cache format" }
@@ -43,8 +52,28 @@ class OfflineHomeCacheStore(context: Context) : OfflineHomeSnapshotStorage {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
             decodeSnapshot(cipher.doFinal(encrypted).toString(Charsets.UTF_8))
-        } catch (_: Throwable) {
-            cacheFile.delete()
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            discardCache()
+            deleteKey()
+            null
+        } catch (_: InvalidKeyException) {
+            discardCache()
+            deleteKey()
+            null
+        } catch (_: AEADBadTagException) {
+            discardCache()
+            null
+        } catch (_: IllegalArgumentException) {
+            discardCache()
+            null
+        } catch (_: JSONException) {
+            discardCache()
+            null
+        } catch (_: EOFException) {
+            discardCache()
+            null
+        } catch (_: Exception) {
+            // A transient file or keystore failure must not destroy the last good cached Home.
             null
         }
     }
@@ -74,31 +103,29 @@ class OfflineHomeCacheStore(context: Context) : OfflineHomeSnapshotStorage {
         require(envelope.size <= MAX_CACHE_BYTES) { "Offline snapshot is too large" }
 
         cacheFile.parentFile?.mkdirs()
-        FileOutputStream(temporaryFile).use { stream ->
+        val stream = atomicCacheFile.startWrite()
+        try {
             stream.write(envelope)
             stream.fd.sync()
-        }
-        if (!temporaryFile.renameTo(cacheFile)) {
-            val backup = File(cacheFile.parentFile, "$CACHE_FILE_NAME.bak")
-            backup.delete()
-            if (cacheFile.exists() && !cacheFile.renameTo(backup)) {
-                temporaryFile.delete()
-                throw IllegalStateException("Could not preserve the previous offline cache")
-            }
-            if (!temporaryFile.renameTo(cacheFile)) {
-                backup.renameTo(cacheFile)
-                temporaryFile.delete()
-                throw IllegalStateException("Could not atomically save the offline cache")
-            }
-            backup.delete()
+            atomicCacheFile.finishWrite(stream)
+        } catch (error: Throwable) {
+            atomicCacheFile.failWrite(stream)
+            throw error
         }
     }
 
     @Synchronized
     override fun clear() {
-        cacheFile.delete()
-        temporaryFile.delete()
-        File(cacheFile.parentFile, "$CACHE_FILE_NAME.bak").delete()
+        atomicCacheFile.delete()
+        File(cacheFile.parentFile, "$CACHE_FILE_NAME.tmp").delete()
+        deleteKey()
+    }
+
+    private fun discardCache() {
+        runCatching { atomicCacheFile.delete() }
+    }
+
+    private fun deleteKey() {
         runCatching {
             val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
             if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)

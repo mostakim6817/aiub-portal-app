@@ -1,6 +1,7 @@
 package com.alphax.aiubportal.core.offline
 
 import com.alphax.aiubportal.core.network.PortalSessionClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -12,7 +13,12 @@ object StudentHomeSnapshotService {
     fun load(studentId: String): OfflineHomeSnapshot {
         require(studentId.isNotBlank()) { "A signed-in student ID is required to update the Home cache" }
         val (homeDocument, finalUrl) = PortalSessionClient.fetchHtml("/Student/Home/Index/5")
-        require(finalUrl.contains("/Student", ignoreCase = true)) {
+        val resolvedUrl = finalUrl.toHttpUrlOrNull()
+        require(
+            resolvedUrl != null && resolvedUrl.isHttps &&
+                resolvedUrl.host.equals("portal.aiub.edu", ignoreCase = true) &&
+                resolvedUrl.encodedPath.startsWith("/Student/", ignoreCase = true)
+        ) {
             "The portal session was not authenticated while reading the Home page"
         }
 

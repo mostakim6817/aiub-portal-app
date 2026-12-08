@@ -19,6 +19,27 @@ object OfflineHomeAccountPolicy {
         currentStudentId.isNotBlank() && !belongsToAccount(snapshotStudentId, currentStudentId)
 }
 
+/** Keeps the cached Home usable offline and as the first frame during silent sign-in, without replacing manual login. */
+object OfflineHomeStartupPolicy {
+    fun shouldShowCachedHome(
+        hasCachedHome: Boolean,
+        internetAvailable: Boolean,
+        userSignedOutManually: Boolean,
+        manualLoginInProgress: Boolean,
+        automaticSignInInProgress: Boolean,
+        networkFailure: Boolean
+    ): Boolean = hasCachedHome &&
+        !userSignedOutManually &&
+        !manualLoginInProgress &&
+        (!internetAvailable || automaticSignInInProgress || networkFailure)
+
+    fun isConnectivityFailure(message: String): Boolean {
+        val lower = message.lowercase()
+        return listOf("internet", "network", "timeout", "timed out", "connection", "unreachable")
+            .any { lower.contains(it) }
+    }
+}
+
 class OfflineHomeCacheRepository(private val storage: OfflineHomeSnapshotStorage) {
 
     /** Loads only a cache belonging to the remembered account; mismatched data is destroyed. */

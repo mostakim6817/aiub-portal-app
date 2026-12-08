@@ -39,6 +39,9 @@ import java.util.concurrent.atomic.AtomicLong
 object DownloadRepository {
 
     private lateinit var appContext: Context
+    private val initializationLock = Any()
+    @Volatile
+    private var historyRestoreJob: Job? = null
     private val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val idGenerator = AtomicLong(System.currentTimeMillis())
     private val activeTasks = ConcurrentHashMap<Long, Job>()
@@ -53,10 +56,16 @@ object DownloadRepository {
         get() = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
 
     fun initialize(context: Context) {
-        if (::appContext.isInitialized) return
-        appContext = context.applicationContext
-        legacyDownloadsDir.mkdirs()
-        restoreHistory()
+        synchronized(initializationLock) {
+            if (::appContext.isInitialized) return
+            appContext = context.applicationContext
+            historyRestoreJob = workerScope.launch {
+                runCatching {
+                    legacyDownloadsDir.mkdirs()
+                    restoreHistory()
+                }
+            }
+        }
     }
 
     private fun historyPrefs() = appContext.getSharedPreferences("downloads", Context.MODE_PRIVATE)
@@ -96,7 +105,9 @@ object DownloadRepository {
                     )
                 )
             }
-            _entries.value = restored.sortedByDescending { it.createdAtMillis }
+            _entries.value = (_entries.value + restored)
+                .distinctBy { it.id }
+                .sortedByDescending { it.createdAtMillis }
         }
     }
 
@@ -134,7 +145,10 @@ object DownloadRepository {
         val item = DownloadEntry(id = id, title = cleanName, sourceUrl = url, phase = DownloadPhase.QUEUED)
         _entries.value = listOf(item) + _entries.value
         DownloadForegroundService.beginMonitoring(appContext)
-        activeTasks[id] = workerScope.launch { executeHttpDownload(id, url, cleanName, referer) }
+        activeTasks[id] = workerScope.launch {
+            historyRestoreJob?.join()
+            executeHttpDownload(id, url, cleanName, referer)
+        }
         return id
     }
 
@@ -149,7 +163,10 @@ object DownloadRepository {
         )
         _entries.value = listOf(item) + _entries.value
         DownloadForegroundService.beginMonitoring(appContext)
-        activeTasks[id] = workerScope.launch { writeDataUrlToDisk(id, dataUrl, cleanName) }
+        activeTasks[id] = workerScope.launch {
+            historyRestoreJob?.join()
+            writeDataUrlToDisk(id, dataUrl, cleanName)
+        }
         return id
     }
 
