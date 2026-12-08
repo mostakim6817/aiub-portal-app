@@ -69,7 +69,22 @@ jobs:
 
       - name: Build debug APK
         working-directory: Source code of apk/Aiub-Portal-Android
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:assembleDebug --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle-debug.log"
+
+      - name: Summarize Android build failure
+        if: failure()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/gradle-debug.log"
+          if [[ -f "$log" ]]; then
+            echo '### Android debug build failure details' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 100 "$log" >> "$GITHUB_STEP_SUMMARY"
+            grep -E '(^e: |^w: |^FAILURE:|^\\* What went wrong:|Could not find|Could not resolve|error:)' "$log" | tail -n 30 | while IFS= read -r line; do
+              echo "::error title=Gradle debug build::$line"
+            done
+          fi
 
       - name: Restore release signing key
         working-directory: Source code of apk/Aiub-Portal-Android
