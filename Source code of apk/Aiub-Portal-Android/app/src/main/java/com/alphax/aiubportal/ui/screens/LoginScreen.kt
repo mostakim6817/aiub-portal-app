@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,9 +70,10 @@ import com.alphax.aiubportal.ui.components.rememberHapticController
 import kotlinx.coroutines.launch
 
 @Composable
-fun LoginScreen(vm: PortalViewModel) {
+fun LoginScreen(vm: PortalViewModel, onUseOffline: (() -> Unit)? = null) {
     val authState by vm.authenticator.authState.collectAsState()
     val settings by vm.settings.collectAsState()
+    val offlineSnapshot by vm.offlineSnapshot.collectAsState()
     val haptics = rememberHapticController()
     val scope = rememberCoroutineScope()
 
@@ -267,6 +269,18 @@ fun LoginScreen(vm: PortalViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Log In", style = MaterialTheme.typography.titleMedium)
+                }
+
+                if (onUseOffline != null && offlineSnapshot != null) {
+                    TextButton(
+                        onClick = {
+                            haptics.tick()
+                            onUseOffline()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Use offline home")
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))

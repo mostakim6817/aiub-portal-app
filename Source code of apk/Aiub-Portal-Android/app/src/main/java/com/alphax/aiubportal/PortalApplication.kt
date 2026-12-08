@@ -11,7 +11,7 @@ class PortalApplication : Application() {
         super.onCreate()
         DownloadRepository.initialize(this)
         DownloadForegroundService.registerChannels(this)
-        // Enforce fresh session authentication on every cold launch
+        // Keep portal cookies session-only; the encrypted offline Home snapshot is separate.
         PortalSessionClient.resetSession()
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()

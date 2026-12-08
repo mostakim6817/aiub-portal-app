@@ -6,6 +6,7 @@ import com.alphax.aiubportal.core.model.PortalAuthState
 import com.alphax.aiubportal.core.network.PortalSessionClient
 import com.alphax.aiubportal.core.ocr.CaptchaEngine
 import com.alphax.aiubportal.core.security.AppPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -72,6 +73,8 @@ class PortalAuthenticator(
                     extractServerError(resultDoc) ?: "Login failed. Check your credentials."
                 )
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (err: Throwable) {
             _authState.value = PortalAuthState.Failed(formatNetworkError(err))
         }
