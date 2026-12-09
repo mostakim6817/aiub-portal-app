@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.alphax.aiubportal.core.offline.OfflineLoginRetryPolicyTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-08T11:55:45" hostname="runnervm5g69j" time="0.001">
+<testsuite name="com.alphax.aiubportal.core.offline.OfflineLoginRetryPolicyTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-09T02:29:31" hostname="runnervm5g69j" time="0.003">
   <properties/>
-  <testcase name="allowsTwoManualRetriesAfterTheAutomaticAttempt" classname="com.alphax.aiubportal.core.offline.OfflineLoginRetryPolicyTest" time="0.001"/>
+  <testcase name="allowsTwoAutomaticRetriesAfterTheInitialAttemptThenRequiresLogin" classname="com.alphax.aiubportal.core.offline.OfflineLoginRetryPolicyTest" time="0.001"/>
+  <testcase name="backoffGrowsBetweenAutomaticRetriesAndIsBounded" classname="com.alphax.aiubportal.core.offline.OfflineLoginRetryPolicyTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

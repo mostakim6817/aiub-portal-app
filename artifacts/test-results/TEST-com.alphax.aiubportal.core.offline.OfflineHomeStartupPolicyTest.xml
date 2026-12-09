@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.alphax.aiubportal.core.offline.OfflineHomeStartupPolicyTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-08T16:47:35" hostname="runnervm5g69j" time="0.003">
+<testsuite name="com.alphax.aiubportal.core.offline.OfflineHomeStartupPolicyTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-09T02:29:31" hostname="runnervm5g69j" time="0.002">
   <properties/>
-  <testcase name="cachedHomeRemainsVisibleAfterAutomaticSignInCompletes" classname="com.alphax.aiubportal.core.offline.OfflineHomeStartupPolicyTest" time="0.001"/>
+  <testcase name="cachedHomeRemainsVisibleAfterAutomaticSignInCompletes" classname="com.alphax.aiubportal.core.offline.OfflineHomeStartupPolicyTest" time="0.0"/>
   <testcase name="noCachedArchiveNeverRendersCachedHome" classname="com.alphax.aiubportal.core.offline.OfflineHomeStartupPolicyTest" time="0.0"/>
   <testcase name="manualLoginAndSignOutTakePrecedenceOverCachedHome" classname="com.alphax.aiubportal.core.offline.OfflineHomeStartupPolicyTest" time="0.0"/>
   <testcase name="cachedHomeIsPrioritizedOnlineAndOfflineDuringBackgroundSignIn" classname="com.alphax.aiubportal.core.offline.OfflineHomeStartupPolicyTest" time="0.0"/>
