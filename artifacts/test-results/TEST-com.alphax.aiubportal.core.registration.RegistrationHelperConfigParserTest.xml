@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-09T03:39:51" hostname="ip-10-0-130-96" time="0.016">
+<testsuite name="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-09T04:21:04" hostname="runnervm5g69j" time="0.021">
   <properties/>
-  <testcase name="splitsCommaSeparatedPreferencesInTheirOriginalOrder" classname="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" time="0.008"/>
-  <testcase name="rejectsDuplicatesAcrossCommaSeparatedPreferences" classname="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" time="0.004"/>
-  <testcase name="rejectsDuplicateCoursesCaseInsensitively" classname="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" time="0.001"/>
+  <testcase name="splitsCommaSeparatedPreferencesInTheirOriginalOrder" classname="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" time="0.009"/>
+  <testcase name="rejectsDuplicatesAcrossCommaSeparatedPreferences" classname="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" time="0.007"/>
+  <testcase name="rejectsDuplicateCoursesCaseInsensitively" classname="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" time="0.002"/>
   <testcase name="rejectsDuplicatePreferredSectionsAndUnsupportedVersions" classname="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" time="0.001"/>
-  <testcase name="normalizesCourseNamesAndPreferredSectionLabels" classname="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" time="0.0"/>
+  <testcase name="normalizesCourseNamesAndPreferredSectionLabels" classname="com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
