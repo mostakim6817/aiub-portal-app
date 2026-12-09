@@ -192,7 +192,7 @@ fun PortalTabScreen(
             if (isActiveTab && openNotice == null) View.VISIBLE else View.INVISIBLE
         if (isActiveTab && openNotice == null) {
             PortalWebSession.handlePortalTabResumed()
-            PortalWebSession.prefetchNoticesIfEmpty()
+            PortalWebSession.refreshNoticesIfStale()
         }
     }
 
@@ -351,7 +351,7 @@ fun PortalTabScreen(
                             IconButton(
                                 onClick = {
                                     haptics.tick()
-                                    PortalWebSession.prefetchNoticesIfEmpty()
+                                    PortalWebSession.refreshNoticesIfStale()
                                     noticesModalOpen = true
                                 },
                                 modifier = Modifier.size(40.dp)

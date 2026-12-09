@@ -165,7 +165,7 @@ fun OfflineHomeScreen(
             }
             IconButton(
                 onClick = {
-                    PortalWebSession.prefetchNoticesIfEmpty()
+                    PortalWebSession.refreshNoticesIfStale()
                     noticesModalOpen = true
                 }
             ) {

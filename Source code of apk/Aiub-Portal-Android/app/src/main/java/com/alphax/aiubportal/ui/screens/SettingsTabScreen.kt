@@ -147,7 +147,7 @@ fun SettingsTabScreen(vm: PortalViewModel) {
 
                             ToggleOptionRow(
                                 "Auto login on launch",
-                                "Sign in with saved details every time the app opens",
+                                "Use saved details at launch and retry when internet returns",
                                 settings.autoSignIn
                             ) { v -> vm.mutateSettings { it.copy(autoSignIn = v) } }
 

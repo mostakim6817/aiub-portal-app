@@ -91,6 +91,9 @@ object AiubAndroidBridge {
     }
 
     @JavascriptInterface
+    fun getCachedNoticesJson(): String = PortalWebSession.exportCachedNoticesJson()
+
+    @JavascriptInterface
     fun openInAppUrl(url: String, title: String) {
         if (url.isBlank()) return
         mainLooper.post {
@@ -187,6 +190,7 @@ object PortalWebSession {
     private const val PLUS_ASSET_ROUTE = "/__aiub_plus_assets__/"
     private const val NOTICE_PREFETCH_ATTEMPTS = 3
     private const val NOTICE_PREFETCH_TIMEOUT_MILLIS = 12_000L
+    private const val NOTICE_REFRESH_MIN_INTERVAL_MILLIS = 5 * 60_000L
     private const val NOTICE_PREFETCH_RETRY_DELAY_MILLIS = 900L
     private const val WEBVIEW_COOKIE_SYNC_TIMEOUT_MILLIS = 2_000L
     private const val REGISTRATION_SELECT2_URL = "https://portal.aiub.edu/Student/Registration/Select2"
@@ -308,6 +312,8 @@ object PortalWebSession {
     private val noticePrefetchLock = Any()
     private var noticePrefetchJob: Job? = null
     private var noticePrefetchGeneration = 0L
+    @Volatile
+    private var lastNoticeRefreshStartedAtMillis = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private val registrationHelperHandler = Handler(Looper.getMainLooper())
     private var registrationHelperGeneration = 0L
@@ -341,8 +347,74 @@ object PortalWebSession {
 
     fun attachPreferences(prefs: AppPreferences) {
         preferences = prefs
+        if (noticeFeed.value.isEmpty()) {
+            parseNoticeEntries(prefs.cachedNoticeFeedJson).takeIf { it.isNotEmpty() }?.let {
+                noticeFeed.value = it
+            }
+        }
+        lastNoticeRefreshStartedAtMillis = if (noticeFeed.value.isEmpty()) 0L else maxOf(
+            lastNoticeRefreshStartedAtMillis,
+            prefs.cachedNoticeFeedUpdatedAtMillis
+        )
+        refreshNoticeCounters()
         setRegistrationHelperEnabled(prefs.registrationHelperEnabled)
     }
+
+    private fun parseNoticeEntries(rawJson: String): List<NoticeEntry> = runCatching {
+        val notices = JSONObject(rawJson).optJSONArray("notices") ?: JSONArray()
+        buildList {
+            for (index in 0 until notices.length()) {
+                val item = notices.optJSONObject(index) ?: continue
+                val title = item.optString("title").trim()
+                val link = item.optString("url").trim()
+                if (title.isBlank() || link.isBlank()) continue
+                val id = item.optString("id").trim().ifBlank {
+                    preferences?.normalizeNoticeUrl(link) ?: link
+                }
+                add(
+                    NoticeEntry(
+                        canonicalId = id,
+                        headline = title,
+                        publishedDate = item.optString("date").trim(),
+                        linkUrl = link
+                    )
+                )
+            }
+        }.distinctBy { it.canonicalId }.take(20)
+    }.getOrDefault(emptyList())
+
+    private fun saveNoticeFeed(notices: List<NoticeEntry>, fetchedAtMillis: Long? = null) {
+        val cleaned = notices.distinctBy { it.canonicalId }.take(20)
+        if (cleaned.isEmpty()) return
+        noticeFeed.value = cleaned
+        preferences?.cachedNoticeFeedJson = serializeNoticeEntries(cleaned)
+        if (fetchedAtMillis != null) {
+            lastNoticeRefreshStartedAtMillis = fetchedAtMillis
+            preferences?.cachedNoticeFeedUpdatedAtMillis = fetchedAtMillis
+        }
+        refreshNoticeCounters()
+    }
+
+    private fun serializeNoticeEntries(notices: List<NoticeEntry>): String {
+        val array = JSONArray()
+        notices.take(20).forEach { notice ->
+            array.put(
+                JSONObject().apply {
+                    put("id", notice.canonicalId)
+                    put("title", notice.headline)
+                    put("date", notice.publishedDate)
+                    put("url", notice.linkUrl)
+                }
+            )
+        }
+        return JSONObject().put("notices", array).toString()
+    }
+
+    fun exportCachedNoticesJson(): String = serializeNoticeEntries(
+        noticeFeed.value.ifEmpty {
+            parseNoticeEntries(preferences?.cachedNoticeFeedJson.orEmpty())
+        }
+    )
 
     fun setRegistrationHelperEnabled(enabled: Boolean) {
         if (!enabled) {
@@ -990,25 +1062,9 @@ object PortalWebSession {
     }
 
     fun ingestNoticesJson(rawJson: String) {
-        try {
-            val root = JSONObject(rawJson)
-            val arr = root.optJSONArray("notices")
-            if (arr != null) {
-                val parsed = ArrayList<NoticeEntry>(arr.length())
-                for (i in 0 until arr.length()) {
-                    val item = arr.optJSONObject(i) ?: continue
-                    val id = item.optString("id")
-                    val title = item.optString("title")
-                    val date = item.optString("date")
-                    val link = item.optString("url")
-                    if (title.isNotEmpty() && link.isNotEmpty()) {
-                        parsed.add(NoticeEntry(id, title, date, link))
-                    }
-                }
-                if (parsed.isNotEmpty()) noticeFeed.value = parsed
-            }
-            refreshNoticeCounters()
-        } catch (_: Throwable) { }
+        val parsed = parseNoticeEntries(rawJson)
+        if (parsed.isNotEmpty()) saveNoticeFeed(parsed)
+        refreshNoticeCounters()
     }
 
     fun refreshNoticeCounters() {
@@ -1017,6 +1073,8 @@ object PortalWebSession {
         if (p != null && list.isNotEmpty()) {
             val (readSet, clearedSet) = p.loadNoticeStateSets()
             unreadNoticeCount.value = list.take(15).count { !clearedSet.contains(it.canonicalId) && !readSet.contains(it.canonicalId) }
+        } else {
+            unreadNoticeCount.value = 0
         }
         noticeSyncCounter.value = noticeSyncCounter.value + 1
     }
@@ -1063,6 +1121,20 @@ object PortalWebSession {
                 null
             )
         }
+    }
+
+    fun refreshNoticesIfStale(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        synchronized(noticePrefetchLock) {
+            if (!force && noticePrefetchJob?.isActive == true) return
+            val lastUpdate = maxOf(
+                lastNoticeRefreshStartedAtMillis,
+                preferences?.cachedNoticeFeedUpdatedAtMillis ?: 0L
+            )
+            if (!force && now >= lastUpdate && now - lastUpdate < NOTICE_REFRESH_MIN_INTERVAL_MILLIS) return
+            lastNoticeRefreshStartedAtMillis = now
+        }
+        prefetchNoticesIfEmpty(forceRefresh = true)
     }
 
     fun prefetchNoticesIfEmpty(forceRefresh: Boolean = false) {
@@ -1126,7 +1198,7 @@ object PortalWebSession {
                                 ) {
                                     false
                                 } else {
-                                    noticeFeed.value = items.take(20)
+                                    saveNoticeFeed(items.take(20), fetchedAtMillis = System.currentTimeMillis())
                                     true
                                 }
                             }
@@ -1289,7 +1361,7 @@ object PortalWebSession {
         pushCookiesToWebView {
             if (activeWebView === webView && !offlineHomeMode) {
                 webView.loadUrl(initialUrl)
-                prefetchNoticesIfEmpty()
+                refreshNoticesIfStale()
             }
         }
     }
@@ -2379,11 +2451,6 @@ object PortalWebSession {
     }
 
     fun dispose() {
-        synchronized(noticePrefetchLock) {
-            noticePrefetchGeneration += 1L
-            noticePrefetchJob?.cancel()
-            noticePrefetchJob = null
-        }
         if (registrationHelperState.value.running) {
             stopRegistrationHelperInternal("Stopped because the portal session ended. Completed selections were left in place.")
         }
@@ -2408,9 +2475,8 @@ object PortalWebSession {
         forwardAvailable.value = false
         errorText.value = null
         initialLoadComplete.value = false
-        unreadNoticeCount.value = 0
-        noticeFeed.value = emptyList()
-        noticeSyncCounter.value = 0
+        if (noticeFeed.value.isEmpty()) unreadNoticeCount.value = 0
+        refreshNoticeCounters()
         drawerExpanded.value = false
         topBarVisible.value = true
         bottomBarVisible.value = true

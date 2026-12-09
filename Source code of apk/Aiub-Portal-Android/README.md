@@ -1,10 +1,11 @@
-# Aiub Portal — Android App (v1.0.15)
+# Aiub Portal — Android App (v1.0.16)
 
 Unofficial Android companion app for `portal.aiub.edu`, developed by **Alpha.X** (`@me_alpha_x`).
 
 ## Features
-- **Fast Auto Login & Custom AIUB Captcha OCR** (tries saved credentials before revealing the existing login form; on-device Tesseract LSTM model and AES-256 encrypted credential storage)
-- **Offline Home & session recovery** (keeps an encrypted local profile/schedule and account-bound Home archive available while saved login runs in the background; automatically retries twice, then offers sign-in; a successful login returns to the live portal and notifications)
+- **Fast Auto Login & Custom AIUB Captcha OCR** (uses saved credentials automatically at launch and when connectivity returns; on-device Tesseract LSTM model and AES-256 encrypted credential storage)
+- **Offline Home & session recovery** (keeps an encrypted local profile/schedule and account-bound Home archive available while offline or while sign-in runs; returns to the live portal after authentication)
+- **Offline AIUB Notices** (persists the latest notice feed and read state locally, with independent online refresh)
 - **Unified Light / Dark / Auto Theme** across both native app screens and WebView portal pages
 - **Gesture / Customize Modules**: Mobile navigation drawer, Offered Courses filter & clash detector, Grade analytics, Exam Routine builder, Financials, Curriculum prerequisites, and TSF working-hour styling
 - **In-App Notices & PDF Viewer**: Persistent read/unread/cleared tracking, in-app notice reader, and focal-point pinch-to-zoom PDF viewer with text search
@@ -25,7 +26,7 @@ Unofficial Android companion app for `portal.aiub.edu`, developed by **Alpha.X**
    ./gradlew :app:assembleRelease
    ```
    - Package ID: `com.alphax.aiubportal`
-   - Version: `1.0.15` (`versionCode = 16`)
+   - Version: `1.0.16` (`versionCode = 17`)
    - Supported ABIs: `arm64-v8a`, `armeabi-v7a`
    - Signing Keystore: `alphax-release.keystore` (`alias = alpha_x`, default password configured in `app/build.gradle.kts`; override with `ALPHAX_STORE_PASSWORD` / `ALPHAX_KEY_PASSWORD` if desired)
 

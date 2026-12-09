@@ -112,6 +112,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingCredentialAction: PendingCredentialAction? = null
     private val connectivityManager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     private var connectivityCallbackRegistered = false
+    private val connectivityStateLock = Any()
     private var lastKnownInternetAvailable = false
     private val connectivityCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = dispatchConnectivityCheck()
@@ -150,13 +151,16 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         registerConnectivityMonitor()
-        PortalWebSession.prefetchNoticesIfEmpty()
+        if (hasInternetConnection()) PortalWebSession.refreshNoticesIfStale()
+        else PortalWebSession.prefetchNoticesIfEmpty()
         loadCachedHomeAsync()
         startAutomaticSignIn()
     }
 
     private fun registerConnectivityMonitor() {
-        lastKnownInternetAvailable = hasInternetConnection()
+        synchronized(connectivityStateLock) {
+            lastKnownInternetAvailable = hasInternetConnection()
+        }
         val manager = connectivityManager ?: return
         runCatching {
             manager.registerDefaultNetworkCallback(connectivityCallback)
@@ -164,15 +168,53 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun updateLastKnownInternetAvailable(internetAvailable: Boolean): Boolean =
+        synchronized(connectivityStateLock) {
+            val connectionRestored = internetAvailable && !lastKnownInternetAvailable
+            lastKnownInternetAvailable = internetAvailable
+            connectionRestored
+        }
+
     private fun dispatchConnectivityCheck() {
         viewModelScope.launch {
             val internetAvailable = hasInternetConnection()
-            val connectionRestored = internetAvailable && !lastKnownInternetAvailable
-            lastKnownInternetAvailable = internetAvailable
+            val connectionRestored = updateLastKnownInternetAvailable(internetAvailable)
 
-            if (connectionRestored) retryAfterConnectivityRestored()
+            if (connectionRestored) {
+                retryAfterConnectivityRestored()
+                PortalWebSession.refreshNoticesIfStale(force = true)
+            }
             if (_cacheLoaded.value) resolveStartupState()
         }
+    }
+
+    /** Re-checks auth and the public notice feed when the app returns to the foreground. */
+    fun onAppForegrounded() {
+        val internetAvailable = hasInternetConnection()
+        val connectionRestored = updateLastKnownInternetAvailable(internetAvailable)
+
+        if (internetAvailable) PortalWebSession.refreshNoticesIfStale(force = connectionRestored)
+        else PortalWebSession.prefetchNoticesIfEmpty()
+
+        if (connectionRestored) {
+            retryAfterConnectivityRestored()
+        } else if (internetAvailable && shouldStartBackgroundSignIn()) {
+            // A previous bounded attempt may have failed while the connection remained up.
+            cachedLoginAttempted = false
+            retriesUsed = 0
+            startAutomaticSignIn()
+        }
+        if (_cacheLoaded.value) resolveStartupState()
+    }
+
+    private fun shouldStartBackgroundSignIn(): Boolean {
+        val state = authenticator.authState.value
+        return canAutoSignIn() &&
+            state !is PortalAuthState.Authenticated &&
+            state !is PortalAuthState.ChallengeRequired &&
+            autoLoginJob?.isActive != true &&
+            portalActionLoginJob?.isActive != true &&
+            loginJob?.isActive != true
     }
 
     private fun retryAfterConnectivityRestored() {
@@ -180,12 +222,14 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             !canAutoSignIn() ||
             authenticator.authState.value is PortalAuthState.Authenticated ||
             authenticator.authState.value is PortalAuthState.ChallengeRequired ||
-            autoLoginJob?.isActive == true
+            autoLoginJob?.isActive == true ||
+            portalActionLoginJob?.isActive == true ||
+            loginJob?.isActive == true
         ) return
 
         if (cachedLoginAttempted && !OfflineLoginRetryPolicy.canRetry(retriesUsed)) {
-            completeCachedLoginFailure()
-            return
+            cachedLoginAttempted = false
+            retriesUsed = 0
         }
         startAutomaticSignIn(isRetry = cachedLoginAttempted)
     }
@@ -301,13 +345,13 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             hasCachedHome = _offlineSnapshot.value != null || _cachedHomeArchivePath.value != null,
             userSignedOutManually = userSignedOutManually,
             manualLoginInProgress = manualLoginRequested,
-            userSelectedLivePortal = userSelectedLivePortal
+            livePortalAvailable = internetAvailable && authState is PortalAuthState.Authenticated
         )
         when {
             userSignedOutManually || _loginScreenRequested.value || manualLoginRequested -> showLoginScreen()
+            authState is PortalAuthState.ChallengeRequired -> showLoginScreen()
             shouldShowCachedHome -> showCachedHome()
             authState is PortalAuthState.Authenticated -> showLiveHome()
-            authState is PortalAuthState.ChallengeRequired -> showLoginScreen()
             authState is PortalAuthState.Busy -> {
                 _cachedHomeVisible.value = false
                 _startupReady.value = manualLoginRequested
@@ -413,7 +457,8 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             hasCachedHome = _offlineSnapshot.value != null || _cachedHomeArchivePath.value != null,
             cachedHomeWasVisible = _cachedHomeVisible.value,
             manualLoginInProgress = manualLoginAtSuccess,
-            portalActionRequested = portalActionUrl != null
+            portalActionRequested = portalActionUrl != null,
+            livePortalAvailable = hasInternetConnection()
         )
         pendingCredentialAction?.let(::applyCredentialAction)
         pendingCredentialAction = null
@@ -425,8 +470,8 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             pendingPortalActionUrl = null
             PortalWebSession.openPortalAction(portalActionUrl)
         }
-        // Recheck notices after authentication, even if the public feed was fetched while cached Home was shown.
-        PortalWebSession.prefetchNoticesIfEmpty(forceRefresh = true)
+        // Keep the public notice feed refreshing independently of the portal session.
+        PortalWebSession.refreshNoticesIfStale()
         refreshProfileAndOfflineCache()
         refreshRegisteredCoursesInBackground()
     }
@@ -696,7 +741,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                         authenticator.signIn(
                             studentId = studentId,
                             password = password,
-                            maxCaptchaAttempts = MAX_AUTO_CAPTCHA_ATTEMPTS,
+                            maxCaptchaAttempts = preferences.captchaAttemptLimit.coerceIn(5, 50),
                             requestTimeoutMillis = AUTO_AUTH_REQUEST_TIMEOUT_MILLIS
                         )
                     } catch (cancelled: CancellationException) {
@@ -927,7 +972,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                 authenticator.signIn(
                     studentId = studentId,
                     password = password,
-                    maxCaptchaAttempts = MAX_AUTO_CAPTCHA_ATTEMPTS,
+                    maxCaptchaAttempts = preferences.captchaAttemptLimit.coerceIn(5, 50),
                     requestTimeoutMillis = AUTO_AUTH_REQUEST_TIMEOUT_MILLIS
                 )
             } catch (cancelled: CancellationException) {
@@ -1077,7 +1122,6 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        const val MAX_AUTO_CAPTCHA_ATTEMPTS = 3
         const val AUTO_AUTH_REQUEST_TIMEOUT_MILLIS = 10_000L
         const val MAX_HOME_ARCHIVE_BYTES = 24 * 1024 * 1024
         const val MAX_CACHED_AVATAR_SIDE = 256

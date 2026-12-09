@@ -157,6 +157,15 @@ class AppPreferences(context: Context) {
             ?: "{\"readIds\":[],\"clearedIds\":[]}"
         set(value) = storage.edit().putString("aiubNoticeStateJson", value).apply()
 
+    var cachedNoticeFeedJson: String
+        get() = storage.getString("aiubCachedNoticeFeedJson", "{\"notices\":[]}")
+            ?: "{\"notices\":[]}"
+        set(value) = storage.edit().putString("aiubCachedNoticeFeedJson", value).apply()
+
+    var cachedNoticeFeedUpdatedAtMillis: Long
+        get() = storage.getLong("aiubCachedNoticeFeedUpdatedAtMillis", 0L)
+        set(value) = storage.edit().putLong("aiubCachedNoticeFeedUpdatedAtMillis", value).apply()
+
     fun normalizeNoticeUrl(rawUrl: String): String {
         return try {
             val uri = Uri.parse(rawUrl)

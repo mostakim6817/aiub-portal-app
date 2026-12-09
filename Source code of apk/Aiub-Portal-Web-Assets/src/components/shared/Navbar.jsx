@@ -1,5 +1,6 @@
 import {
   scrapeNotices,
+  loadCachedNotices,
   loadNoticeState,
   computeNoticeMetrics,
   markNoticeRead,
@@ -584,7 +585,7 @@ function escText(str) {
     });
 
     // ── Custom Notices Dropdown ────────────────────────────────────────────────
-    setTimeout(async () => {
+    setTimeout(() => {
       try {
         const notiBtn = topbar.querySelector('#noti_Button');
         if (!notiBtn) return;
@@ -854,9 +855,15 @@ function escText(str) {
           }
         });
 
-        // Fetch notices
-        latestNotices = await scrapeNotices();
-        renderNotices();
+        // Render the device cache immediately, then replace it when an online refresh succeeds.
+        latestNotices = loadCachedNotices();
+        if (latestNotices.length > 0) renderNotices();
+        scrapeNotices().then((notices) => {
+          if (notices.length > 0) {
+            latestNotices = notices;
+            renderNotices();
+          }
+        });
       } catch (err) {
         console.error('Failed to load notices', err);
       }

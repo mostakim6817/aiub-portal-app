@@ -19,21 +19,24 @@ object OfflineHomeAccountPolicy {
         currentStudentId.isNotBlank() && !belongsToAccount(snapshotStudentId, currentStudentId)
 }
 
-/** Keeps a valid startup archive visible while automatic login and in-place Home refresh run. */
+/** Chooses the cached Home while offline or waiting for authentication, then yields to live Home. */
 object OfflineHomeStartupPolicy {
     fun shouldShowCachedHome(
         hasCachedHome: Boolean,
         userSignedOutManually: Boolean,
         manualLoginInProgress: Boolean,
-        userSelectedLivePortal: Boolean = false
-    ): Boolean = hasCachedHome && !userSignedOutManually && !manualLoginInProgress && !userSelectedLivePortal
+        livePortalAvailable: Boolean = false
+    ): Boolean = hasCachedHome && !userSignedOutManually && !manualLoginInProgress &&
+        !livePortalAvailable
 
     fun shouldKeepCachedHomeAfterAuthentication(
         hasCachedHome: Boolean,
         cachedHomeWasVisible: Boolean,
         manualLoginInProgress: Boolean,
-        portalActionRequested: Boolean
-    ): Boolean = hasCachedHome && cachedHomeWasVisible && !manualLoginInProgress && !portalActionRequested
+        portalActionRequested: Boolean,
+        livePortalAvailable: Boolean = false
+    ): Boolean = hasCachedHome && cachedHomeWasVisible && !manualLoginInProgress &&
+        !portalActionRequested && !livePortalAvailable
 
     fun isConnectivityFailure(message: String): Boolean {
         val lower = message.lowercase()

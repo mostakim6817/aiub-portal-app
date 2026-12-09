@@ -97,11 +97,14 @@ import com.alphax.aiubportal.ui.screens.SettingsTabScreen
 import com.alphax.aiubportal.ui.theme.PortalTheme
 
 class MainActivity : ComponentActivity() {
+    private lateinit var portalViewModel: PortalViewModel
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
 
         val vm = ViewModelProvider(this)[PortalViewModel::class.java]
+        portalViewModel = vm
         enableEdgeToEdge()
         val launchTab = intent?.getStringExtra("tab")
         setContent {
@@ -165,6 +168,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::portalViewModel.isInitialized) portalViewModel.onAppForegrounded()
     }
 }
 

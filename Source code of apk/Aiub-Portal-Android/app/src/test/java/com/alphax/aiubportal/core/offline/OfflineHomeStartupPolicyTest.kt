@@ -7,7 +7,7 @@ import org.junit.Test
 class OfflineHomeStartupPolicyTest {
 
     @Test
-    fun cachedHomeIsPrioritizedOnlineAndOfflineDuringBackgroundSignIn() {
+    fun cachedHomeIsPrioritizedWhileBackgroundSignInIsPending() {
         assertTrue(OfflineHomeStartupPolicy.shouldShowCachedHome(
             hasCachedHome = true,
             userSignedOutManually = false,
@@ -16,12 +16,26 @@ class OfflineHomeStartupPolicyTest {
     }
 
     @Test
-    fun cachedHomeRemainsVisibleAfterAutomaticSignInCompletes() {
+    fun cachedHomeRemainsAvailableOfflineButLivePortalReplacesItWhenOnline() {
         assertTrue(OfflineHomeStartupPolicy.shouldKeepCachedHomeAfterAuthentication(
             hasCachedHome = true,
             cachedHomeWasVisible = true,
             manualLoginInProgress = false,
-            portalActionRequested = false
+            portalActionRequested = false,
+            livePortalAvailable = false
+        ))
+        assertFalse(OfflineHomeStartupPolicy.shouldKeepCachedHomeAfterAuthentication(
+            hasCachedHome = true,
+            cachedHomeWasVisible = true,
+            manualLoginInProgress = false,
+            portalActionRequested = false,
+            livePortalAvailable = true
+        ))
+        assertFalse(OfflineHomeStartupPolicy.shouldShowCachedHome(
+            hasCachedHome = true,
+            userSignedOutManually = false,
+            manualLoginInProgress = false,
+            livePortalAvailable = true
         ))
     }
 
@@ -49,12 +63,12 @@ class OfflineHomeStartupPolicyTest {
     }
 
     @Test
-    fun explicitLivePortalSelectionTakesPrecedenceOverCachedHome() {
+    fun livePortalAvailabilityTakesPrecedenceOverCachedHome() {
         assertFalse(OfflineHomeStartupPolicy.shouldShowCachedHome(
             hasCachedHome = true,
             userSignedOutManually = false,
             manualLoginInProgress = false,
-            userSelectedLivePortal = true
+            livePortalAvailable = true
         ))
     }
 

@@ -143,6 +143,29 @@ export function syncBadgeToAndroid(unreadCount, notices) {
     } catch (_) {}
 }
 
+export function loadCachedNotices() {
+    try {
+        const raw = window.AiubAndroidBridge?.getCachedNoticesJson?.();
+        const payload = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!Array.isArray(payload?.notices)) return [];
+        return payload.notices.map((item) => {
+            const title = String(item?.title || '').trim();
+            const date = String(item?.date || '').trim();
+            const url = String(item?.url || '').trim();
+            if (!title || !url) return null;
+            return {
+                id: canonicalNoticeId(url, title, date),
+                title,
+                date,
+                url,
+            };
+        }).filter(Boolean).slice(0, 20);
+    } catch (error) {
+        console.warn('Cached notice feed unavailable:', error);
+        return [];
+    }
+}
+
 export async function scrapeNotices() {
     try {
         const response = await new Promise((resolve) => {
@@ -216,9 +239,9 @@ export async function scrapeNotices() {
             }
         }
 
-        return notices;
+        return notices.length > 0 ? notices : loadCachedNotices();
     } catch (error) {
-        console.error('Error scraping notices:', error);
-        return [];
+        console.warn('Notice refresh failed; using the locally cached feed when available:', error);
+        return loadCachedNotices();
     }
 }
