@@ -140,6 +140,26 @@ jobs:
           PY
           cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt"
           cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          reports = sorted(Path("app/build/test-results/testDebugUnitTest").glob("*.xml"))
+          failures = []
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for case in root.findall(".//testcase"):
+                  issue = case.find("failure")
+                  if issue is None:
+                      issue = case.find("error")
+                  if issue is not None:
+                      message = " ".join((issue.get("message", "") + " " + (issue.text or "")).split())
+                      failures.append(f"{case.get('classname', '')}.{case.get('name', '')}: {message[:1500]}")
+          if not reports:
+              print("::error title=Android unit tests::No JUnit XML report was generated")
+          for failure in failures:
+              print(f"::error title=Android unit test failure::{failure}")
+          PY
 
       - name: Upload debug APK
         if: success()
