@@ -106,7 +106,9 @@ jobs:
       - name: Run unit tests
         if: always()
         working-directory: Source code of apk/Aiub-Portal-Android
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:testDebugUnitTest --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle-tests.log"
 
       - name: Capture unit test report
         if: always()
@@ -160,6 +162,17 @@ jobs:
           for failure in failures:
               print(f"::error title=Android unit test failure::{failure}")
           PY
+          if ! compgen -G 'app/build/test-results/testDebugUnitTest/*.xml' >/dev/null && [[ -f "$RUNNER_TEMP/gradle-tests.log" ]]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          log = Path(os.environ["RUNNER_TEMP"]) / "gradle-tests.log"
+          details = "\n".join(log.read_text(errors="replace").splitlines()[-40:])
+          details = details.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=Gradle unit test task details::{details[:12000]}")
+          PY
+          fi
 
       - name: Upload debug APK
         if: success()
