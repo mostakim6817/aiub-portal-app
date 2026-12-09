@@ -101,7 +101,6 @@ class OfflineHomeStartupPolicyTest {
             autoSignInAllowed = true,
             isAuthenticated = false,
             challengeRequired = false,
-            authenticationBusy = false,
             signInInProgress = false
         ))
     }
