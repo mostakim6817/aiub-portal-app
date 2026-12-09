@@ -16,26 +16,47 @@ class OfflineHomeStartupPolicyTest {
     }
 
     @Test
-    fun cachedHomeRemainsAvailableOfflineButLivePortalReplacesItWhenOnline() {
+    fun silentAuthenticationDoesNotEvictTheVisibleCachedHome() {
         assertTrue(OfflineHomeStartupPolicy.shouldKeepCachedHomeAfterAuthentication(
             hasCachedHome = true,
             cachedHomeWasVisible = true,
             manualLoginInProgress = false,
-            portalActionRequested = false,
-            livePortalAvailable = false
+            portalActionRequested = false
+        ))
+    }
+
+    @Test
+    fun livePortalAvailabilityDoesNotReplaceCachedHomeOnStartup() {
+        // The startup decision deliberately has no connectivity/authenticated-state input:
+        // only an explicit user choice may switch this session from cache to live content.
+        assertTrue(OfflineHomeStartupPolicy.shouldShowCachedHome(
+            hasCachedHome = true,
+            userSignedOutManually = false,
+            manualLoginInProgress = false,
+            userSelectedLivePortal = false
+        ))
+    }
+
+    @Test
+    fun explicitPortalActionOrRefreshKeepsTheSessionInLiveMode() {
+        assertFalse(OfflineHomeStartupPolicy.shouldKeepCachedHomeAfterAuthentication(
+            hasCachedHome = true,
+            cachedHomeWasVisible = true,
+            manualLoginInProgress = false,
+            portalActionRequested = true
         ))
         assertFalse(OfflineHomeStartupPolicy.shouldKeepCachedHomeAfterAuthentication(
             hasCachedHome = true,
             cachedHomeWasVisible = true,
             manualLoginInProgress = false,
             portalActionRequested = false,
-            livePortalAvailable = true
+            userSelectedLivePortal = true
         ))
         assertFalse(OfflineHomeStartupPolicy.shouldShowCachedHome(
             hasCachedHome = true,
             userSignedOutManually = false,
             manualLoginInProgress = false,
-            livePortalAvailable = true
+            userSelectedLivePortal = true
         ))
     }
 
@@ -63,33 +84,11 @@ class OfflineHomeStartupPolicyTest {
     }
 
     @Test
-    fun livePortalAvailabilityTakesPrecedenceOverCachedHome() {
-        assertFalse(OfflineHomeStartupPolicy.shouldShowCachedHome(
-            hasCachedHome = true,
-            userSignedOutManually = false,
-            manualLoginInProgress = false,
-            livePortalAvailable = true
-        ))
-    }
-
-    @Test
-    fun explicitLoginOrPortalActionLeavesTheCachedHomeForLivePortal() {
+    fun manualLoginLeavesCachedHomeForLivePortal() {
         assertFalse(OfflineHomeStartupPolicy.shouldKeepCachedHomeAfterAuthentication(
             hasCachedHome = true,
             cachedHomeWasVisible = true,
             manualLoginInProgress = true,
-            portalActionRequested = false
-        ))
-        assertFalse(OfflineHomeStartupPolicy.shouldKeepCachedHomeAfterAuthentication(
-            hasCachedHome = true,
-            cachedHomeWasVisible = true,
-            manualLoginInProgress = false,
-            portalActionRequested = true
-        ))
-        assertFalse(OfflineHomeStartupPolicy.shouldKeepCachedHomeAfterAuthentication(
-            hasCachedHome = false,
-            cachedHomeWasVisible = true,
-            manualLoginInProgress = false,
             portalActionRequested = false
         ))
     }

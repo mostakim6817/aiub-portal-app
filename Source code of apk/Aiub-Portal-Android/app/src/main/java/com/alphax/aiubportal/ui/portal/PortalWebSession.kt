@@ -187,6 +187,7 @@ object AiubAndroidBridge {
 object PortalWebSession {
 
     const val DARK_SURFACE_HEX = 0xFF0E131B.toInt()
+    const val AIUB_NOTICES_URL = "https://www.aiub.edu/category/notices"
     private const val PLUS_ASSET_ROUTE = "/__aiub_plus_assets__/"
     private const val NOTICE_PREFETCH_ATTEMPTS = 3
     private const val NOTICE_PREFETCH_TIMEOUT_MILLIS = 12_000L
@@ -526,10 +527,25 @@ object PortalWebSession {
 
     fun isRegistrationHelperRunning(): Boolean = registrationHelperState.value.running
 
+    /**
+     * Refreshes the current live page. In cached Home mode a refresh is an explicit request
+     * for live portal content, so it hands off to the authenticated portal-action flow instead
+     * of reloading the local MHTML archive.
+     */
     fun reloadIfRegistrationHelperStopped(): Boolean {
         if (registrationHelperState.value.running) {
             onShowToast?.invoke("Stop Registration Helper before refreshing this page.")
             return false
+        }
+        if (offlineHomeMode) {
+            pullToRefresh?.isRefreshing = false
+            val requestLivePortal = onRequestLivePortalAction
+            if (requestLivePortal == null) {
+                onShowToast?.invoke("The live portal is not ready yet. Try again.")
+                return false
+            }
+            requestLivePortal(OFFLINE_HOME_PAGE_URL)
+            return true
         }
         activeWebView?.reload()
         return true

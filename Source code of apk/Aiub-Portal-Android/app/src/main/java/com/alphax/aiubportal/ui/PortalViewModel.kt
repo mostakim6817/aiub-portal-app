@@ -317,11 +317,10 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                 cachedHomeArchiveAvailableAtStartup = _cachedHomeArchivePath.value != null
             }
             _cacheLoaded.value = true
-            // Do not mutate the startup archive with background-auth refresh results.
-            if (cachedHomeArchiveAvailableAtStartup && !manualLoginRequested) {
-                pendingCachedHomeRegistrationRefresh = null
-            }
+            val pendingRegistrationRefresh = pendingCachedHomeRegistrationRefresh
+            pendingCachedHomeRegistrationRefresh = null
             resolveStartupState()
+            applyCachedHomeRefreshToVisibleArchive(pendingRegistrationRefresh)
         }
     }
 
@@ -345,12 +344,13 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             hasCachedHome = _offlineSnapshot.value != null || _cachedHomeArchivePath.value != null,
             userSignedOutManually = userSignedOutManually,
             manualLoginInProgress = manualLoginRequested,
-            livePortalAvailable = internetAvailable && authState is PortalAuthState.Authenticated
+            userSelectedLivePortal = userSelectedLivePortal
         )
+        // A silent auth challenge/failure cannot evict the startup cache; only explicit login does.
         when {
             userSignedOutManually || _loginScreenRequested.value || manualLoginRequested -> showLoginScreen()
-            authState is PortalAuthState.ChallengeRequired -> showLoginScreen()
             shouldShowCachedHome -> showCachedHome()
+            authState is PortalAuthState.ChallengeRequired -> showLoginScreen()
             authState is PortalAuthState.Authenticated -> showLiveHome()
             authState is PortalAuthState.Busy -> {
                 _cachedHomeVisible.value = false
@@ -371,6 +371,14 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         }
         _cachedHomeVisible.value = true
         _startupReady.value = true
+    }
+
+    /** Applies synced values to the cached archive in place; it never navigates or reloads the page. */
+    private fun applyCachedHomeRefreshToVisibleArchive(registration: HomeRegistrationRefresh? = null) {
+        if (!cachedHomeArchiveAvailableAtStartup || _cachedHomeArchivePath.value == null ||
+            !_cachedHomeVisible.value || manualLoginRequested || userSelectedLivePortal
+        ) return
+        PortalWebSession.applyCachedHomeRefresh(_offlineSnapshot.value, registration)
     }
 
     private fun showLiveHome() {
@@ -458,7 +466,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             cachedHomeWasVisible = _cachedHomeVisible.value,
             manualLoginInProgress = manualLoginAtSuccess,
             portalActionRequested = portalActionUrl != null,
-            livePortalAvailable = hasInternetConnection()
+            userSelectedLivePortal = userSelectedLivePortal
         )
         pendingCredentialAction?.let(::applyCredentialAction)
         pendingCredentialAction = null
@@ -558,12 +566,8 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                 if (saved && generationAtStart == offlineCacheGeneration && !userSignedOutManually &&
                     authenticator.signedInUser.trim().equals(signedInUser, ignoreCase = true)
                 ) {
-                    if (!_cachedHomeVisible.value) _offlineSnapshot.value = updatedSnapshot
-                    if (cachedHomeArchiveAvailableAtStartup && _cachedHomeArchivePath.value != null &&
-                        !_cachedHomeVisible.value && !manualLoginRequested
-                    ) {
-                        PortalWebSession.applyCachedHomeRefresh(updatedSnapshot, registration = null)
-                    }
+                    _offlineSnapshot.value = updatedSnapshot
+                    applyCachedHomeRefreshToVisibleArchive(registration = null)
                 }
             }
         }
@@ -594,11 +598,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                 pendingCachedHomeRegistrationRefresh = registration
                 return@launch
             }
-            if (cachedHomeArchiveAvailableAtStartup && _cachedHomeArchivePath.value != null &&
-                !_cachedHomeVisible.value && !manualLoginRequested
-            ) {
-                PortalWebSession.applyCachedHomeRefresh(_offlineSnapshot.value, registration)
-            }
+            applyCachedHomeRefreshToVisibleArchive(registration)
         }
     }
 
@@ -866,6 +866,20 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         _snackbarEvents.tryEmit(text)
     }
 
+    /** Opens a public AIUB notice without changing the cached/live portal Home mode. */
+    fun openAiubNotice(url: String, title: String): Boolean {
+        if (!hasInternetConnection()) return false
+        PortalWebSession.showNoticeOverlay(url, title)
+        return true
+    }
+
+    /** Opens the official notice archive; the saved native notice feed remains the offline fallback. */
+    fun openAiubNoticesPage(): Boolean {
+        if (!hasInternetConnection()) return false
+        PortalWebSession.refreshNoticesIfStale()
+        return openAiubNotice(PortalWebSession.AIUB_NOTICES_URL, "AIUB Notices")
+    }
+
     fun saveRegistrationHelperConfig(rawJson: String): RegistrationHelperValidation {
         val validation = RegistrationHelperConfigParser.validateAndNormalize(rawJson)
         val config = validation.config ?: return validation
@@ -936,11 +950,11 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         val targetUrl = normalizePortalActionUrl(rawUrl) ?: return
         pendingPortalActionUrl = targetUrl
         when {
-            authenticator.authState.value is PortalAuthState.Authenticated -> activatePendingPortalAction()
             !hasInternetConnection() -> {
                 pendingPortalActionUrl = null
                 showMessage("Connect to the internet to open this portal page.")
             }
+            authenticator.authState.value is PortalAuthState.Authenticated -> activatePendingPortalAction()
             authenticator.authState.value is PortalAuthState.ChallengeRequired -> showLoginForPendingPortalAction()
             autoLoginJob?.isActive == true || portalActionLoginJob?.isActive == true || loginJob?.isActive == true -> Unit
             !preferences.autoSignIn || !preferences.hasSavedLogin ||

@@ -144,7 +144,12 @@ fun PortalTabScreen(
         }
         PortalWebSession.onRequestSettingsTab = onOpenSettings
         PortalWebSession.onSettingsSyncedFromWeb = { vm.syncExtensionTogglesFromStore() }
-        PortalWebSession.onOpenInAppNotice = { url, title -> PortalWebSession.showNoticeOverlay(url, title) }
+        PortalWebSession.onOpenInAppNotice = { url, title ->
+            if (!vm.openAiubNotice(url, title)) {
+                noticesModalOpen = true
+                vm.showMessage("You are offline. Your saved notices remain available here.")
+            }
+        }
         PortalWebSession.onRequestLivePortalAction = vm::connectToPortalAction
         PortalWebSession.onHomeArchiveSaved = vm::cacheHomeArchive
         PortalWebSession.onOpenFilePicker = { params, callback ->
@@ -265,6 +270,29 @@ fun PortalTabScreen(
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
+                                IconButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        if (!vm.openAiubNoticesPage()) noticesModalOpen = true
+                                    },
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    BadgedBox(
+                                        badge = {
+                                            if (unreadNotices > 0) {
+                                                Badge(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White) {
+                                                    Text(if (unreadNotices > 99) "99+" else unreadNotices.toString(), fontSize = 9.sp)
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Notifications,
+                                            contentDescription = "AIUB Notices",
+                                            tint = MaterialTheme.colorScheme.onBackground
+                                        )
+                                    }
+                                }
                             }
                             Box(
                                 Modifier
@@ -351,8 +379,9 @@ fun PortalTabScreen(
                             IconButton(
                                 onClick = {
                                     haptics.tick()
-                                    PortalWebSession.refreshNoticesIfStale()
-                                    noticesModalOpen = true
+                                    if (!vm.openAiubNoticesPage()) {
+                                        noticesModalOpen = true
+                                    }
                                 },
                                 modifier = Modifier.size(40.dp)
                             ) {
@@ -541,13 +570,19 @@ fun PortalTabScreen(
                 onSelectNotice = { entry ->
                     haptics.tick()
                     PortalWebSession.markNoticeRead(entry.canonicalId)
-                    noticesModalOpen = false
-                    PortalWebSession.showNoticeOverlay(entry.linkUrl, entry.headline)
+                    if (vm.openAiubNotice(entry.linkUrl, entry.headline)) {
+                        noticesModalOpen = false
+                    } else {
+                        vm.showMessage("You are offline. Your saved notices remain available here.")
+                    }
                 },
                 onViewArchive = {
                     haptics.tick()
-                    noticesModalOpen = false
-                    PortalWebSession.showNoticeOverlay("https://www.aiub.edu/category/notices", "AIUB Notices")
+                    if (vm.openAiubNoticesPage()) {
+                        noticesModalOpen = false
+                    } else {
+                        vm.showMessage("AIUB Notices are unavailable offline. Your saved notices remain available here.")
+                    }
                 }
             )
         }

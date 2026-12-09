@@ -9,6 +9,8 @@ import {
   syncBadgeToAndroid,
 } from '../../utils/notices';
 
+const AIUB_NOTICES_URL = 'https://www.aiub.edu/category/notices';
+
 function isFrontPagePath(pathname) {
   const lp = String(pathname || '').toLowerCase().replace(/\/+$/, '');
   return lp === '/student' || lp === '/student/home' || lp.startsWith('/student/home/index');
@@ -641,6 +643,8 @@ function escText(str) {
         }
 
         const btn = customNotiLi.querySelector('#aiub_custom_notices_btn');
+        btn.href = AIUB_NOTICES_URL;
+        btn.setAttribute('aria-label', 'Open AIUB Notices');
         const dropdown = customNotiLi.querySelector('#aiub_custom_notices_dropdown');
         const list = customNotiLi.querySelector('#aiub_custom_notices_list');
         const counter = customNotiLi.querySelector('#aiub_custom_notices_counter');
@@ -761,7 +765,7 @@ function escText(str) {
 
           // Always show See All button so user can browse all AIUB notices inside the app even after Clear
           const seeMore = document.createElement('a');
-          seeMore.href = 'https://www.aiub.edu/category/notices';
+          seeMore.href = AIUB_NOTICES_URL;
           seeMore.style.cssText = `
             display: block;
             padding: 11px;
@@ -782,7 +786,7 @@ function escText(str) {
           seeMore.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            openNoticeInApp('https://www.aiub.edu/category/notices', 'AIUB Notices');
+            openNoticeInApp(AIUB_NOTICES_URL, 'AIUB Notices');
           });
           list.appendChild(seeMore);
         };
@@ -830,12 +834,17 @@ function escText(str) {
           btn.style.boxShadow = '0 1px 3px rgba(37,99,235,0.08)';
         });
 
-        // Toggle dropdown visibility — preserve exact unread count until items or Read all are clicked
+        // Online, the Notices button opens the official AIUB archive. Offline, keep the
+        // cached dropdown available so the last saved notices remain usable without network.
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
 
           closeNativeNotiPanel();
+          if (navigator.onLine) {
+            openNoticeInApp(AIUB_NOTICES_URL, 'AIUB Notices');
+            return;
+          }
 
           const isHidden = dropdown.style.display === 'none';
           dropdown.style.display = isHidden ? 'block' : 'none';

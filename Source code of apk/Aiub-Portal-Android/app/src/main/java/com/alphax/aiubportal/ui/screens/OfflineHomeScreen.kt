@@ -165,8 +165,9 @@ fun OfflineHomeScreen(
             }
             IconButton(
                 onClick = {
-                    PortalWebSession.refreshNoticesIfStale()
-                    noticesModalOpen = true
+                    if (!vm.openAiubNoticesPage()) {
+                        noticesModalOpen = true
+                    }
                 }
             ) {
                 BadgedBox(
@@ -298,12 +299,18 @@ fun OfflineHomeScreen(
                 onClearAll = { PortalWebSession.clearNoticeTray() },
                 onSelectNotice = { entry ->
                     PortalWebSession.markNoticeRead(entry.canonicalId)
-                    noticesModalOpen = false
-                    PortalWebSession.showNoticeOverlay(entry.linkUrl, entry.headline)
+                    if (vm.openAiubNotice(entry.linkUrl, entry.headline)) {
+                        noticesModalOpen = false
+                    } else {
+                        vm.showMessage("You are offline. Your saved notices remain available here.")
+                    }
                 },
                 onViewArchive = {
-                    noticesModalOpen = false
-                    PortalWebSession.showNoticeOverlay("https://www.aiub.edu/category/notices", "AIUB Notices")
+                    if (vm.openAiubNoticesPage()) {
+                        noticesModalOpen = false
+                    } else {
+                        vm.showMessage("AIUB Notices are unavailable offline. Your saved notices remain available here.")
+                    }
                 }
             )
         }
