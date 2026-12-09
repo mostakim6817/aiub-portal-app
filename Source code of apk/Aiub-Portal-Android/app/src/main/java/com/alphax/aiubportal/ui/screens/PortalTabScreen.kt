@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
@@ -99,7 +100,6 @@ fun PortalTabScreen(
     onOpenSettings: () -> Unit = {}
 ) {
     val profile by vm.profile.collectAsState()
-    val offlineLoginUi by vm.offlineLoginUi.collectAsState()
     val authState by vm.authenticator.authState.collectAsState()
     val portalStartUrl = remember(authState) {
         PortalSessionClient.resolvePortalUrl(vm.authenticator.entryUrl)
@@ -145,6 +145,7 @@ fun PortalTabScreen(
         PortalWebSession.onRequestSettingsTab = onOpenSettings
         PortalWebSession.onSettingsSyncedFromWeb = { vm.syncExtensionTogglesFromStore() }
         PortalWebSession.onOpenInAppNotice = { url, title -> PortalWebSession.showNoticeOverlay(url, title) }
+        PortalWebSession.onRequestLivePortalAction = vm::connectToPortalAction
         PortalWebSession.onHomeArchiveSaved = vm::cacheHomeArchive
         PortalWebSession.onOpenFilePicker = { params, callback ->
             fileCallbackHolder[0]?.onReceiveValue(null)
@@ -165,6 +166,7 @@ fun PortalTabScreen(
             PortalWebSession.onRequestSettingsTab = null
             PortalWebSession.onSettingsSyncedFromWeb = null
             PortalWebSession.onOpenInAppNotice = null
+            PortalWebSession.onRequestLivePortalAction = null
             PortalWebSession.onHomeArchiveSaved = null
             PortalWebSession.onOpenFilePicker = null
             fileCallbackHolder[0]?.onReceiveValue(null)
@@ -249,11 +251,21 @@ fun PortalTabScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            CachedAuthIndicator(
-                                state = offlineLoginUi,
-                                onRetry = vm::retryCachedLogin,
-                                onLogin = vm::openLoginScreen
-                            )
+                            if (offlineHomeArchivePath != null && isActiveTab) {
+                                IconButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        vm.connectToPortalHome()
+                                    },
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.CloudOff,
+                                        contentDescription = "Connect to live portal",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
                             Box(
                                 Modifier
                                     .size(34.dp)

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.util.Base64
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,22 +25,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,9 +66,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.alphax.aiubportal.core.offline.CourseScheduleItem
 import com.alphax.aiubportal.core.offline.OfflineHomeSnapshot
-import com.alphax.aiubportal.core.offline.OfflineLoginPhase
-import com.alphax.aiubportal.core.offline.OfflineLoginUiState
 import com.alphax.aiubportal.ui.PortalViewModel
+import com.alphax.aiubportal.ui.portal.NoticeAndPdfViewer
+import com.alphax.aiubportal.ui.portal.NoticesBottomSheet
+import com.alphax.aiubportal.ui.portal.PortalWebSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.time.Duration
@@ -77,19 +81,24 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OfflineHomeScreen(
     vm: PortalViewModel,
     snapshot: OfflineHomeSnapshot,
-    loginState: OfflineLoginUiState,
-    onRetry: () -> Unit,
-    onLogin: () -> Unit,
+    darkTheme: Boolean,
+    onConnect: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     var today by remember { mutableStateOf(LocalDate.now(ZoneId.systemDefault())) }
     var confirmSignOut by remember { mutableStateOf(false) }
     val profile by vm.profile.collectAsState()
+    val noticeFeed by PortalWebSession.noticeFeed.collectAsState()
+    val unreadNotices by PortalWebSession.unreadNoticeCount.collectAsState()
+    val noticeSyncTick by PortalWebSession.noticeSyncCounter.collectAsState()
+    val openNotice by PortalWebSession.openNoticeOverlay.collectAsState()
+    var noticesModalOpen by remember { mutableStateOf(false) }
     val displayName = profile?.fullName?.takeIf { it.isNotBlank() } ?: snapshot.studentName
     val photo = remember(snapshot.avatarJpegBase64) {
         snapshot.avatarJpegBase64?.let { encoded ->
@@ -154,7 +163,24 @@ fun OfflineHomeScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            CachedAuthIndicator(loginState, onRetry = onRetry, onLogin = onLogin)
+            IconButton(
+                onClick = {
+                    PortalWebSession.prefetchNoticesIfEmpty()
+                    noticesModalOpen = true
+                }
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (unreadNotices > 0) {
+                            Badge(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White) {
+                                Text(if (unreadNotices > 99) "99+" else unreadNotices.toString())
+                            }
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Notifications, contentDescription = "AIUB Notices")
+                }
+            }
             Spacer(Modifier.width(4.dp))
             Box(
                 Modifier
@@ -203,16 +229,17 @@ fun OfflineHomeScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (!loginState.message.isNullOrBlank()) {
-                        Text(
-                            loginState.message!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
                 }
             }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = onConnect,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Connect to live portal", fontWeight = FontWeight.SemiBold)
         }
 
         Spacer(Modifier.height(18.dp))
@@ -233,7 +260,7 @@ fun OfflineHomeScreen(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(10.dp))
         Text(
-            "This is a read-only copy of your last synced Home schedule. Portal actions need an internet connection.",
+            "This schedule is your last saved copy. Connect to the live portal to refresh it and use portal actions.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -256,35 +283,41 @@ fun OfflineHomeScreen(
             }
         )
     }
-}
 
-@Composable
-fun CachedAuthIndicator(
-    state: OfflineLoginUiState,
-    onRetry: () -> Unit,
-    onLogin: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    AnimatedVisibility(visible = state.phase != OfflineLoginPhase.IDLE, modifier = modifier) {
-        when (state.phase) {
-            OfflineLoginPhase.IDLE -> Unit
-            OfflineLoginPhase.SIGNING_IN -> androidx.compose.material3.CircularProgressIndicator(
-                modifier = Modifier.padding(horizontal = 9.dp).size(20.dp),
-                strokeWidth = 2.dp
-            )
-            OfflineLoginPhase.RETRY_AVAILABLE -> IconButton(onClick = onRetry) {
-                Icon(Icons.Default.Refresh, contentDescription = "Retry portal login", tint = MaterialTheme.colorScheme.primary)
-            }
-            OfflineLoginPhase.LOGIN_AVAILABLE -> IconButton(onClick = onLogin) {
-                Icon(Icons.Default.ExitToApp, contentDescription = "Open login screen", tint = MaterialTheme.colorScheme.primary)
-            }
-            OfflineLoginPhase.SUCCESS -> Icon(
-                Icons.Default.CheckCircle,
-                contentDescription = "Login successful",
-                tint = Color(0xFF2E9B5F),
-                modifier = Modifier.padding(horizontal = 9.dp).size(22.dp)
+    if (noticesModalOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { noticesModalOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            NoticesBottomSheet(
+                notices = noticeFeed,
+                preferences = vm.preferences,
+                syncVersion = noticeSyncTick,
+                onMarkAllRead = { PortalWebSession.markAllNoticesRead() },
+                onClearAll = { PortalWebSession.clearNoticeTray() },
+                onSelectNotice = { entry ->
+                    PortalWebSession.markNoticeRead(entry.canonicalId)
+                    noticesModalOpen = false
+                    PortalWebSession.showNoticeOverlay(entry.linkUrl, entry.headline)
+                },
+                onViewArchive = {
+                    noticesModalOpen = false
+                    PortalWebSession.showNoticeOverlay("https://www.aiub.edu/category/notices", "AIUB Notices")
+                }
             )
         }
+    }
+
+    val currentNotice = openNotice
+    if (currentNotice != null) {
+        NoticeAndPdfViewer(
+            initialUrl = currentNotice.first,
+            initialTitle = currentNotice.second,
+            darkTheme = darkTheme,
+            onMarkRead = { PortalWebSession.markNoticeRead(it) },
+            onClose = { PortalWebSession.dismissNoticeOverlay() }
+        )
     }
 }
 

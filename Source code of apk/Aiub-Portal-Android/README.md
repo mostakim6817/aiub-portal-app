@@ -1,4 +1,4 @@
-# Aiub Portal — Android App (v1.0.14)
+# Aiub Portal — Android App (v1.0.15)
 
 Unofficial Android companion app for `portal.aiub.edu`, developed by **Alpha.X** (`@me_alpha_x`).
 
@@ -25,7 +25,7 @@ Unofficial Android companion app for `portal.aiub.edu`, developed by **Alpha.X**
    ./gradlew :app:assembleRelease
    ```
    - Package ID: `com.alphax.aiubportal`
-   - Version: `1.0.14` (`versionCode = 15`)
+   - Version: `1.0.15` (`versionCode = 16`)
    - Supported ABIs: `arm64-v8a`, `armeabi-v7a`
    - Signing Keystore: `alphax-release.keystore` (`alias = alpha_x`, default password configured in `app/build.gradle.kts`; override with `ALPHAX_STORE_PASSWORD` / `ALPHAX_KEY_PASSWORD` if desired)
 

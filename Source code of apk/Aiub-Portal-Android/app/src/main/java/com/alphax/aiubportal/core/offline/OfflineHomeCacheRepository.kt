@@ -24,8 +24,16 @@ object OfflineHomeStartupPolicy {
     fun shouldShowCachedHome(
         hasCachedHome: Boolean,
         userSignedOutManually: Boolean,
-        manualLoginInProgress: Boolean
-    ): Boolean = hasCachedHome && !userSignedOutManually && !manualLoginInProgress
+        manualLoginInProgress: Boolean,
+        userSelectedLivePortal: Boolean = false
+    ): Boolean = hasCachedHome && !userSignedOutManually && !manualLoginInProgress && !userSelectedLivePortal
+
+    fun shouldKeepCachedHomeAfterAuthentication(
+        hasCachedHome: Boolean,
+        cachedHomeWasVisible: Boolean,
+        manualLoginInProgress: Boolean,
+        portalActionRequested: Boolean
+    ): Boolean = hasCachedHome && cachedHomeWasVisible && !manualLoginInProgress && !portalActionRequested
 
     fun isConnectivityFailure(message: String): Boolean {
         val lower = message.lowercase()

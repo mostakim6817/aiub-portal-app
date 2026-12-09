@@ -251,6 +251,7 @@ object PortalWebSession {
     @Volatile
     private var offlineHomeMode = false
     private var offlineArchiveLoadedPath: String? = null
+    private var pendingOnlinePortalUrl: String? = null
     private var homeArchiveCaptureGeneration = 0L
     private var homeArchiveCaptureStartedAtMillis = 0L
     private var homeArchiveSaveInFlight = false
@@ -335,6 +336,7 @@ object PortalWebSession {
     var onRequestSettingsTab: (() -> Unit)? = null
     var onSettingsSyncedFromWeb: (() -> Unit)? = null
     var onOpenInAppNotice: ((String, String) -> Unit)? = null
+    var onRequestLivePortalAction: ((String) -> Unit)? = null
     var onHomeArchiveSaved: ((File) -> Unit)? = null
 
     fun attachPreferences(prefs: AppPreferences) {
@@ -1063,15 +1065,23 @@ object PortalWebSession {
         }
     }
 
-    fun prefetchNoticesIfEmpty() {
-        if (offlineHomeMode || noticeFeed.value.isNotEmpty()) return
+    fun prefetchNoticesIfEmpty(forceRefresh: Boolean = false) {
+        if (!forceRefresh && noticeFeed.value.isNotEmpty()) return
         synchronized(noticePrefetchLock) {
-            if (offlineHomeMode || noticeFeed.value.isNotEmpty() || noticePrefetchJob?.isActive == true) return
+            if (!forceRefresh && noticeFeed.value.isNotEmpty()) return
+            if (noticePrefetchJob?.isActive == true) {
+                if (!forceRefresh) return
+                noticePrefetchGeneration += 1L
+                noticePrefetchJob?.cancel()
+                noticePrefetchJob = null
+            }
             val generation = ++noticePrefetchGeneration
             val job = backgroundScope.launch(start = CoroutineStart.LAZY) {
                 try {
                     repeat(NOTICE_PREFETCH_ATTEMPTS) { attemptIndex ->
-                        if (offlineHomeMode || noticeFeed.value.isNotEmpty()) return@launch
+                        if (noticePrefetchGeneration != generation || (!forceRefresh && noticeFeed.value.isNotEmpty())) {
+                            return@launch
+                        }
                         val items: List<NoticeEntry> = try {
                             val request = Request.Builder()
                                 .url("https://www.aiub.edu/category/notices")
@@ -1111,7 +1121,9 @@ object PortalWebSession {
 
                         if (items.isNotEmpty()) {
                             val accepted = synchronized(noticePrefetchLock) {
-                                if (noticePrefetchGeneration != generation || offlineHomeMode || noticeFeed.value.isNotEmpty()) {
+                                if (noticePrefetchGeneration != generation ||
+                                    (!forceRefresh && noticeFeed.value.isNotEmpty())
+                                ) {
                                     false
                                 } else {
                                     noticeFeed.value = items.take(20)
@@ -1225,6 +1237,7 @@ object PortalWebSession {
             return
         }
         if (offlineHomeMode && offlineArchiveLoadedPath != null) return
+        pendingOnlinePortalUrl = null
         offlineHomeMode = true
         cancelHomeArchiveCapture()
         errorText.value = null
@@ -1278,6 +1291,42 @@ object PortalWebSession {
                 webView.loadUrl(initialUrl)
                 prefetchNoticesIfEmpty()
             }
+        }
+    }
+
+    /** Navigates to a portal URL only after the user explicitly selects an action from cached Home. */
+    fun openPortalAction(rawUrl: String) {
+        val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return
+        val host = uri.host?.lowercase().orEmpty()
+        if (uri.scheme !in setOf("http", "https") ||
+            (host != "portal.aiub.edu" && !host.endsWith(".portal.aiub.edu"))
+        ) return
+        val targetUrl = uri.buildUpon().scheme("https").build().toString()
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            homeArchiveHandler.post { openPortalAction(targetUrl) }
+            return
+        }
+
+        cancelHomeArchiveCapture()
+        cancelCachedHomeRefresh(clearPayload = true)
+        offlineHomeMode = false
+        offlineArchiveLoadedPath = null
+        swipeRefreshLocked = false
+        errorText.value = null
+        loadFraction.value = 0.05f
+        initialLoadComplete.value = false
+        activeUrl.value = targetUrl
+        backAvailable.value = false
+        forwardAvailable.value = false
+
+        val webView = activeWebView
+        if (webView == null) {
+            pendingOnlinePortalUrl = targetUrl
+            return
+        }
+        pendingOnlinePortalUrl = null
+        pushCookiesToWebView {
+            if (activeWebView === webView && !offlineHomeMode) webView.loadUrl(targetUrl)
         }
     }
 
@@ -1976,11 +2025,42 @@ object PortalWebSession {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val urlStr = uri.toString()
+                val scheme = uri.scheme ?: return true
                 if (offlineHomeMode) {
-                    if (request.isForMainFrame) onShowToast?.invoke("This saved Home page is read-only while offline.")
+                    if (!request.isForMainFrame) return true
+                    val host = uri.host.orEmpty()
+                    val portalHost = host == "portal.aiub.edu" || host.endsWith(".portal.aiub.edu")
+                    val isPortalPdfNotice = portalHost && hasPdfExtension(urlStr) &&
+                        (urlStr.lowercase().contains("notice") || activeUrl.value.lowercase().contains("/student/home"))
+                    when {
+                        isPortalPdfNotice || isMainAiubHost(host) -> {
+                            Handler(Looper.getMainLooper()).post {
+                                onOpenInAppNotice?.invoke(
+                                    urlStr,
+                                    if (hasPdfExtension(urlStr)) "AIUB Notice PDF" else "AIUB Notice"
+                                )
+                            }
+                        }
+                        portalHost && scheme in setOf("http", "https") -> {
+                            val targetUrl = uri.buildUpon().scheme("https").build().toString()
+                            Handler(Looper.getMainLooper()).post {
+                                val action = onRequestLivePortalAction
+                                if (action != null) action(targetUrl)
+                                else onShowToast?.invoke("The live portal is not ready yet. Try again.")
+                            }
+                        }
+                        scheme == "file" -> return false
+                        scheme == "intent" -> runCatching {
+                            val intent = Intent.parseUri(urlStr, Intent.URI_INTENT_SCHEME).apply {
+                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                component = null
+                            }
+                            view.context.startActivity(intent)
+                        }
+                        else -> launchExternalBrowser(view.context, uri)
+                    }
                     return true
                 }
-                val scheme = uri.scheme ?: return true
                 if (scheme == "http" || scheme == "https") {
                     val host = uri.host ?: return true
                     val isPortalPdfNotice = (host == "portal.aiub.edu" || host.endsWith(".portal.aiub.edu")) &&
@@ -2169,10 +2249,18 @@ object PortalWebSession {
                         val uri = req.url
                         val urlStr = uri.toString()
                         val host = uri.host.orEmpty()
-                        val isPortalNoticePdf = (host == "portal.aiub.edu" || host.endsWith(".portal.aiub.edu")) &&
-                            hasPdfExtension(urlStr) &&
+                        val portalHost = host == "portal.aiub.edu" || host.endsWith(".portal.aiub.edu")
+                        val isPortalNoticePdf = portalHost && hasPdfExtension(urlStr) &&
                             (urlStr.lowercase().contains("notice") || activeUrl.value.lowercase().contains("/student/home"))
                         when {
+                            offlineHomeMode && portalHost && !isPortalNoticePdf -> {
+                                val targetUrl = uri.buildUpon().scheme("https").build().toString()
+                                Handler(Looper.getMainLooper()).post {
+                                    val action = onRequestLivePortalAction
+                                    if (action != null) action(targetUrl)
+                                    else onShowToast?.invoke("The live portal is not ready yet. Try again.")
+                                }
+                            }
                             isPortalNoticePdf || isMainAiubHost(host) -> {
                                 Handler(Looper.getMainLooper()).post {
                                     onOpenInAppNotice?.invoke(urlStr, if (hasPdfExtension(urlStr)) "AIUB Notice PDF" else "AIUB Notice")
@@ -2254,10 +2342,12 @@ object PortalWebSession {
         if (offlineHomeArchivePath != null) {
             showOfflineHomeArchive(offlineHomeArchivePath)
         } else {
+            val requestedUrl = pendingOnlinePortalUrl ?: initialUrl
+            pendingOnlinePortalUrl = null
             pushCookiesToWebView {
                 // CookieManager.setCookie is asynchronous; wait until OkHttp-authenticated
                 // cookies reach WebView before requesting the signed-in portal.
-                if (activeWebView === wv && !offlineHomeMode) wv.loadUrl(initialUrl)
+                if (activeWebView === wv && !offlineHomeMode) wv.loadUrl(requestedUrl)
             }
         }
         return wv
@@ -2301,6 +2391,7 @@ object PortalWebSession {
         cancelCachedHomeRefresh(clearPayload = true)
         offlineHomeMode = false
         offlineArchiveLoadedPath = null
+        pendingOnlinePortalUrl = null
         activeWebView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()

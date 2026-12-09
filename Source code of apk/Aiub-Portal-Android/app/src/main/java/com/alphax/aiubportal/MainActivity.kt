@@ -131,11 +131,10 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalFeedbackHaptics provides settings.hapticsEnabled) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         val destination = when {
-                            authState is PortalAuthState.Authenticated -> "portal"
-                            loginScreenRequested || authState is PortalAuthState.ChallengeRequired -> "login"
-                            offlineSnapshot != null -> "portal"
-                            cachedHomeVisible && cachedHomeArchivePath != null -> "portal"
+                            loginScreenRequested -> "login"
+                            cachedHomeVisible && (cachedHomeArchivePath != null || offlineSnapshot != null) -> "portal"
                             !startupReady -> "startup"
+                            authState is PortalAuthState.Authenticated -> "portal"
                             else -> "login"
                         }
                         AnimatedContent(
@@ -156,6 +155,7 @@ class MainActivity : ComponentActivity() {
                                     vm,
                                     launchTab,
                                     isDark,
+                                    cachedHomeVisible = cachedHomeVisible,
                                     offlineHomeArchivePath = cachedHomeArchivePath.takeIf { cachedHomeVisible }
                                 )
                                 else -> LoginScreen(vm, onUseOffline = vm::returnToOfflineHome)
@@ -196,6 +196,7 @@ private fun AuthenticatedShell(
     vm: PortalViewModel,
     launchTab: String?,
     darkTheme: Boolean,
+    cachedHomeVisible: Boolean,
     offlineHomeArchivePath: String? = null
 ) {
     var selectedTab by rememberSaveable(offlineHomeArchivePath != null) {
@@ -205,10 +206,8 @@ private fun AuthenticatedShell(
     val haptics = rememberHapticController()
     val downloads by DownloadRepository.entries.collectAsState()
     val runningCount = downloads.count { it.phase == DownloadPhase.ACTIVE || it.phase == DownloadPhase.QUEUED }
-    val authState by vm.authenticator.authState.collectAsState()
     val offlineSnapshot by vm.offlineSnapshot.collectAsState()
-    val offlineLoginUi by vm.offlineLoginUi.collectAsState()
-    val showOfflineHome = authState !is PortalAuthState.Authenticated && offlineSnapshot != null
+    val showOfflineHome = cachedHomeVisible && offlineHomeArchivePath == null && offlineSnapshot != null
     val overlayOpen by PortalWebSession.openNoticeOverlay.collectAsState()
     val bottomNavVisible by PortalWebSession.bottomBarVisible.collectAsState()
     val renderBottomNav = selectedTab != "portal" || overlayOpen == null || bottomNavVisible
@@ -315,9 +314,8 @@ private fun AuthenticatedShell(
                     OfflineHomeScreen(
                         vm = vm,
                         snapshot = offlineSnapshot!!,
-                        loginState = offlineLoginUi,
-                        onRetry = vm::retryCachedLogin,
-                        onLogin = vm::openLoginScreen,
+                        darkTheme = darkTheme,
+                        onConnect = vm::connectToPortalHome,
                         onSignOut = vm::signOut
                     )
                 }
