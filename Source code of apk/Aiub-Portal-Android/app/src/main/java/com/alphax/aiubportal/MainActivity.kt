@@ -71,6 +71,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,6 +91,7 @@ import com.alphax.aiubportal.ui.components.rememberHapticController
 import com.alphax.aiubportal.ui.portal.PortalWebSession
 import com.alphax.aiubportal.ui.screens.DownloadsTabScreen
 import com.alphax.aiubportal.ui.screens.LoginScreen
+import com.alphax.aiubportal.ui.screens.OfflineHomeScreen
 import com.alphax.aiubportal.ui.screens.PortalTabScreen
 import com.alphax.aiubportal.ui.screens.SettingsTabScreen
 import com.alphax.aiubportal.ui.theme.PortalTheme
@@ -108,6 +110,8 @@ class MainActivity : ComponentActivity() {
             val startupReady by vm.startupReady.collectAsState()
             val cachedHomeVisible by vm.cachedHomeVisible.collectAsState()
             val cachedHomeArchivePath by vm.cachedHomeArchivePath.collectAsState()
+            val offlineSnapshot by vm.offlineSnapshot.collectAsState()
+            val loginScreenRequested by vm.loginScreenRequested.collectAsState()
             val isDark = when (settings.themeMode) {
                 "dark" -> true
                 "light" -> false
@@ -127,8 +131,10 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalFeedbackHaptics provides settings.hapticsEnabled) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         val destination = when {
-                            cachedHomeVisible && cachedHomeArchivePath != null -> "portal"
                             authState is PortalAuthState.Authenticated -> "portal"
+                            loginScreenRequested || authState is PortalAuthState.ChallengeRequired -> "login"
+                            offlineSnapshot != null -> "portal"
+                            cachedHomeVisible && cachedHomeArchivePath != null -> "portal"
                             !startupReady -> "startup"
                             else -> "login"
                         }
@@ -152,7 +158,7 @@ class MainActivity : ComponentActivity() {
                                     isDark,
                                     offlineHomeArchivePath = cachedHomeArchivePath.takeIf { cachedHomeVisible }
                                 )
-                                else -> LoginScreen(vm)
+                                else -> LoginScreen(vm, onUseOffline = vm::returnToOfflineHome)
                             }
                         }
                     }
@@ -199,6 +205,10 @@ private fun AuthenticatedShell(
     val haptics = rememberHapticController()
     val downloads by DownloadRepository.entries.collectAsState()
     val runningCount = downloads.count { it.phase == DownloadPhase.ACTIVE || it.phase == DownloadPhase.QUEUED }
+    val authState by vm.authenticator.authState.collectAsState()
+    val offlineSnapshot by vm.offlineSnapshot.collectAsState()
+    val offlineLoginUi by vm.offlineLoginUi.collectAsState()
+    val showOfflineHome = authState !is PortalAuthState.Authenticated && offlineSnapshot != null
     val overlayOpen by PortalWebSession.openNoticeOverlay.collectAsState()
     val bottomNavVisible by PortalWebSession.bottomBarVisible.collectAsState()
     val renderBottomNav = selectedTab != "portal" || overlayOpen == null || bottomNavVisible
@@ -296,16 +306,33 @@ private fun AuthenticatedShell(
         }
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
-            PortalTabScreen(
-                vm = vm,
-                isActiveTab = selectedTab == "portal",
-                darkTheme = darkTheme,
-                offlineHomeArchivePath = offlineHomeArchivePath,
-                onOpenSettings = {
-                    haptics.tick()
-                    selectedTab = "settings"
+            if (showOfflineHome) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .alpha(if (selectedTab == "portal") 1f else 0f)
+                ) {
+                    OfflineHomeScreen(
+                        vm = vm,
+                        snapshot = offlineSnapshot!!,
+                        loginState = offlineLoginUi,
+                        onRetry = vm::retryCachedLogin,
+                        onLogin = vm::openLoginScreen,
+                        onSignOut = vm::signOut
+                    )
                 }
-            )
+            } else {
+                PortalTabScreen(
+                    vm = vm,
+                    isActiveTab = selectedTab == "portal",
+                    darkTheme = darkTheme,
+                    offlineHomeArchivePath = offlineHomeArchivePath,
+                    onOpenSettings = {
+                        haptics.tick()
+                        selectedTab = "settings"
+                    }
+                )
+            }
             AnimatedVisibility(visible = selectedTab == "downloads", enter = fadeIn(tween(180)), exit = fadeOut(tween(140))) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     DownloadsTabScreen(vm)

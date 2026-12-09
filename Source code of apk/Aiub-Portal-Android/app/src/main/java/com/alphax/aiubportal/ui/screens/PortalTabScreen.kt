@@ -99,6 +99,7 @@ fun PortalTabScreen(
     onOpenSettings: () -> Unit = {}
 ) {
     val profile by vm.profile.collectAsState()
+    val offlineLoginUi by vm.offlineLoginUi.collectAsState()
     val authState by vm.authenticator.authState.collectAsState()
     val portalStartUrl = remember(authState) {
         PortalSessionClient.resolvePortalUrl(vm.authenticator.entryUrl)
@@ -248,6 +249,11 @@ fun PortalTabScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            CachedAuthIndicator(
+                                state = offlineLoginUi,
+                                onRetry = vm::retryCachedLogin,
+                                onLogin = vm::openLoginScreen
+                            )
                             Box(
                                 Modifier
                                     .size(34.dp)

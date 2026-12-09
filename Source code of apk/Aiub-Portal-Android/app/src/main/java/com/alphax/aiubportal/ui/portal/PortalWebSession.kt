@@ -33,9 +33,13 @@ import com.alphax.aiubportal.core.registration.RegistrationHelperExecutionState
 import com.alphax.aiubportal.core.security.AppPreferences
 import com.alphax.aiubportal.downloads.DownloadRepository
 import com.alphax.aiubportal.ui.components.emitHapticPulse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.Request
@@ -45,6 +49,9 @@ import org.jsoup.Jsoup
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Exposed to portal pages as `window.AiubAndroidBridge`.
@@ -178,6 +185,10 @@ object PortalWebSession {
 
     const val DARK_SURFACE_HEX = 0xFF0E131B.toInt()
     private const val PLUS_ASSET_ROUTE = "/__aiub_plus_assets__/"
+    private const val NOTICE_PREFETCH_ATTEMPTS = 3
+    private const val NOTICE_PREFETCH_TIMEOUT_MILLIS = 12_000L
+    private const val NOTICE_PREFETCH_RETRY_DELAY_MILLIS = 900L
+    private const val WEBVIEW_COOKIE_SYNC_TIMEOUT_MILLIS = 2_000L
     private const val REGISTRATION_SELECT2_URL = "https://portal.aiub.edu/Student/Registration/Select2"
     private const val REGISTRATION_SELECT2_RETRY_INTERVAL_MS = 5_000L
     private const val REGISTRATION_HELPER_LOAD_CONFIRMATION_WINDOW_MS = 3_000L
@@ -293,6 +304,10 @@ object PortalWebSession {
     val openNoticeOverlay = MutableStateFlow<Pair<String, String>?>(null)
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val noticePrefetchLock = Any()
+    private var noticePrefetchJob: Job? = null
+    private var noticePrefetchGeneration = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val registrationHelperHandler = Handler(Looper.getMainLooper())
     private var registrationHelperGeneration = 0L
     private var registrationHelperTickInFlight = false
@@ -1050,36 +1065,76 @@ object PortalWebSession {
 
     fun prefetchNoticesIfEmpty() {
         if (offlineHomeMode || noticeFeed.value.isNotEmpty()) return
-        backgroundScope.launch {
-            runCatching {
-                val request = Request.Builder()
-                    .url("https://www.aiub.edu/category/notices")
-                    .header("User-Agent", PortalSessionClient.USER_AGENT)
-                    .build()
-                val html = PortalSessionClient.httpClient.newCall(request).execute().use { resp ->
-                    if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
-                }
-                if (html.isEmpty()) return@launch
-                val doc = Jsoup.parse(html, "https://www.aiub.edu")
-                val items = ArrayList<NoticeEntry>()
-                val p = preferences
-                for (el in doc.select(".notification")) {
-                    val title = el.selectFirst("h2")?.text()?.trim()
-                        ?: el.selectFirst(".notification-text")?.text()?.trim()
-                        ?: continue
-                    val href = el.closest("a")?.absUrl("href")
-                        ?.ifBlank { el.selectFirst("a")?.absUrl("href").orEmpty() }
-                        ?: el.selectFirst("a")?.absUrl("href").orEmpty()
-                    if (title.isEmpty() || href.isEmpty()) continue
-                    val date = el.selectFirst(".date-custom")?.text()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
-                    val canonical = p?.normalizeNoticeUrl(href) ?: href
-                    items.add(NoticeEntry(canonical, title, date, href))
-                }
-                if (items.isNotEmpty()) {
-                    noticeFeed.value = items.take(20)
-                    Handler(Looper.getMainLooper()).post { refreshNoticeCounters() }
+        synchronized(noticePrefetchLock) {
+            if (offlineHomeMode || noticeFeed.value.isNotEmpty() || noticePrefetchJob?.isActive == true) return
+            val generation = ++noticePrefetchGeneration
+            val job = backgroundScope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    repeat(NOTICE_PREFETCH_ATTEMPTS) { attemptIndex ->
+                        if (offlineHomeMode || noticeFeed.value.isNotEmpty()) return@launch
+                        val items: List<NoticeEntry> = try {
+                            val request = Request.Builder()
+                                .url("https://www.aiub.edu/category/notices")
+                                .header("User-Agent", PortalSessionClient.USER_AGENT)
+                                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                                .build()
+                            val call = PortalSessionClient.httpClient.newCall(request).apply {
+                                timeout().timeout(NOTICE_PREFETCH_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+                            }
+                            val html = call.execute().use { response ->
+                                if (response.isSuccessful) response.body?.string().orEmpty() else ""
+                            }
+                            if (html.isBlank()) emptyList() else {
+                                val doc = Jsoup.parse(html, "https://www.aiub.edu")
+                                val prefs = preferences
+                                buildList {
+                                    for (element in doc.select(".notification")) {
+                                        val title = element.selectFirst(".notification-text .title, .notification-text h2, h2")
+                                            ?.text()?.trim()
+                                            ?.ifBlank { element.selectFirst(".notification-text")?.text()?.trim().orEmpty() }
+                                            .orEmpty()
+                                        val anchor = element.closest("a") ?: element.selectFirst("a[href]")
+                                        val href = anchor?.absUrl("href").orEmpty()
+                                        if (title.isBlank() || href.isBlank()) continue
+                                        val date = element.selectFirst(".date-custom")?.text()
+                                            ?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+                                        val canonical = prefs?.normalizeNoticeUrl(href) ?: href
+                                        add(NoticeEntry(canonical, title, date, href))
+                                    }
+                                }
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Throwable) {
+                            emptyList()
+                        }
+
+                        if (items.isNotEmpty()) {
+                            val accepted = synchronized(noticePrefetchLock) {
+                                if (noticePrefetchGeneration != generation || offlineHomeMode || noticeFeed.value.isNotEmpty()) {
+                                    false
+                                } else {
+                                    noticeFeed.value = items.take(20)
+                                    true
+                                }
+                            }
+                            if (accepted) {
+                                mainHandler.post { refreshNoticeCounters() }
+                                return@launch
+                            }
+                        }
+                        if (attemptIndex + 1 < NOTICE_PREFETCH_ATTEMPTS) {
+                            delay(NOTICE_PREFETCH_RETRY_DELAY_MILLIS * (attemptIndex + 1))
+                        }
+                    }
+                } finally {
+                    synchronized(noticePrefetchLock) {
+                        if (noticePrefetchGeneration == generation) noticePrefetchJob = null
+                    }
                 }
             }
+            noticePrefetchJob = job
+            job.start()
         }
     }
 
@@ -1217,7 +1272,13 @@ object PortalWebSession {
         activeUrl.value = initialUrl
         backAvailable.value = false
         forwardAvailable.value = false
-        activeWebView?.loadUrl(initialUrl)
+        val webView = activeWebView ?: return
+        pushCookiesToWebView {
+            if (activeWebView === webView && !offlineHomeMode) {
+                webView.loadUrl(initialUrl)
+                prefetchNoticesIfEmpty()
+            }
+        }
     }
 
     /** Applies authenticated refresh data to the currently displayed archive without navigating the WebView. */
@@ -1831,15 +1892,46 @@ object PortalWebSession {
         }.getOrNull()
     }
 
-    fun pushCookiesToWebView() {
-        val cm = CookieManager.getInstance()
-        cm.setAcceptCookie(true)
-        for (c in PortalSessionClient.activeCookies()) {
-            val line = "${c.name}=${c.value}; Domain=${c.domain}; Path=${c.path}"
-            cm.setCookie("https://portal.aiub.edu", line)
-            cm.setCookie("https://aiub.edu", line)
+    fun pushCookiesToWebView(onComplete: () -> Unit = {}) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { pushCookiesToWebView(onComplete) }
+            return
         }
-        cm.flush()
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        val cookieWrites = PortalSessionClient.activeCookies().flatMap { cookie ->
+            val line = "${cookie.name}=${cookie.value}; Domain=${cookie.domain}; Path=${cookie.path}"
+            listOf("https://portal.aiub.edu" to line, "https://aiub.edu" to line)
+        }
+        if (cookieWrites.isEmpty()) {
+            cookieManager.flush()
+            onComplete()
+            return
+        }
+
+        val writesRemaining = AtomicInteger(cookieWrites.size)
+        val completionSent = AtomicBoolean(false)
+        var timeoutRunnable: Runnable? = null
+        fun finishSync() {
+            if (!completionSent.compareAndSet(false, true)) return
+            timeoutRunnable?.let(mainHandler::removeCallbacks)
+            cookieManager.flush()
+            onComplete()
+        }
+        fun finishWrite() {
+            if (writesRemaining.decrementAndGet() == 0) {
+                mainHandler.post { finishSync() }
+            }
+        }
+        timeoutRunnable = Runnable { finishSync() }
+        mainHandler.postDelayed(timeoutRunnable!!, WEBVIEW_COOKIE_SYNC_TIMEOUT_MILLIS)
+        cookieWrites.forEach { (url, cookie) ->
+            try {
+                cookieManager.setCookie(url, cookie) { finishWrite() }
+            } catch (_: Throwable) {
+                finishWrite()
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -1856,7 +1948,6 @@ object PortalWebSession {
         }
         appContext = context.applicationContext
         darkThemeActive = dark
-        pushCookiesToWebView()
 
         val wv = WebView(context)
         val startPrint = initialUrl.lowercase().contains("/print")
@@ -2163,7 +2254,11 @@ object PortalWebSession {
         if (offlineHomeArchivePath != null) {
             showOfflineHomeArchive(offlineHomeArchivePath)
         } else {
-            wv.loadUrl(initialUrl)
+            pushCookiesToWebView {
+                // CookieManager.setCookie is asynchronous; wait until OkHttp-authenticated
+                // cookies reach WebView before requesting the signed-in portal.
+                if (activeWebView === wv && !offlineHomeMode) wv.loadUrl(initialUrl)
+            }
         }
         return wv
     }
@@ -2194,6 +2289,11 @@ object PortalWebSession {
     }
 
     fun dispose() {
+        synchronized(noticePrefetchLock) {
+            noticePrefetchGeneration += 1L
+            noticePrefetchJob?.cancel()
+            noticePrefetchJob = null
+        }
         if (registrationHelperState.value.running) {
             stopRegistrationHelperInternal("Stopped because the portal session ended. Completed selections were left in place.")
         }

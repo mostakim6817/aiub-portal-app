@@ -57,3 +57,32 @@ data class OfflineHomeSnapshot(
         return classes.sortedWith(compareBy<CourseScheduleItem> { it.startMinute }.thenBy { it.courseName })
     }
 }
+
+enum class OfflineLoginPhase {
+    IDLE,
+    SIGNING_IN,
+    RETRY_AVAILABLE,
+    LOGIN_AVAILABLE,
+    SUCCESS
+}
+
+data class OfflineLoginUiState(
+    val phase: OfflineLoginPhase = OfflineLoginPhase.IDLE,
+    val retriesUsed: Int = 0,
+    val message: String? = null
+)
+
+object OfflineLoginRetryPolicy {
+    const val MAX_RETRIES_AFTER_INITIAL_ATTEMPT = 2
+    const val MAX_AUTOMATIC_ATTEMPTS = MAX_RETRIES_AFTER_INITIAL_ATTEMPT + 1
+
+    fun phaseAfterFailure(retriesUsed: Int): OfflineLoginPhase =
+        if (retriesUsed >= MAX_RETRIES_AFTER_INITIAL_ATTEMPT) OfflineLoginPhase.LOGIN_AVAILABLE
+        else OfflineLoginPhase.RETRY_AVAILABLE
+
+    fun canRetry(retriesUsed: Int): Boolean = retriesUsed < MAX_RETRIES_AFTER_INITIAL_ATTEMPT
+
+    /** Bounded delay so each silent authentication attempt is time-limited and predictable. */
+    fun delayBeforeRetryMillis(retryNumber: Int): Long =
+        retryNumber.coerceIn(1, MAX_RETRIES_AFTER_INITIAL_ATTEMPT) * 1_000L
+}

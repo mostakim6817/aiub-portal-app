@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.alphax.aiubportal.R
 import com.alphax.aiubportal.core.model.PortalAuthState
+import com.alphax.aiubportal.core.offline.OfflineLoginPhase
 import com.alphax.aiubportal.ui.PortalViewModel
 import com.alphax.aiubportal.ui.components.PillSwitch
 import com.alphax.aiubportal.ui.components.StaggeredAppear
@@ -68,9 +70,12 @@ import com.alphax.aiubportal.ui.components.rememberHapticController
 import kotlinx.coroutines.launch
 
 @Composable
-fun LoginScreen(vm: PortalViewModel) {
+fun LoginScreen(vm: PortalViewModel, onUseOffline: (() -> Unit)? = null) {
     val authState by vm.authenticator.authState.collectAsState()
     val settings by vm.settings.collectAsState()
+    val offlineLoginUi by vm.offlineLoginUi.collectAsState()
+    val offlineSnapshot by vm.offlineSnapshot.collectAsState()
+    val cachedHomeArchivePath by vm.cachedHomeArchivePath.collectAsState()
     val silentAutoSignIn by vm.silentAutoSignIn.collectAsState()
     val haptics = rememberHapticController()
     val scope = rememberCoroutineScope()
@@ -245,6 +250,17 @@ fun LoginScreen(vm: PortalViewModel) {
             }
         }
 
+        if (offlineLoginUi.phase == OfflineLoginPhase.LOGIN_AVAILABLE &&
+            !offlineLoginUi.message.isNullOrBlank()
+        ) {
+            Text(
+                offlineLoginUi.message!!,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
+        }
+
         Spacer(Modifier.height(8.dp))
 
         StaggeredAppear(2) {
@@ -268,6 +284,18 @@ fun LoginScreen(vm: PortalViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Log In", style = MaterialTheme.typography.titleMedium)
+                }
+
+                if (onUseOffline != null && (offlineSnapshot != null || cachedHomeArchivePath != null)) {
+                    TextButton(
+                        onClick = {
+                            haptics.tick()
+                            onUseOffline()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Use offline home")
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
