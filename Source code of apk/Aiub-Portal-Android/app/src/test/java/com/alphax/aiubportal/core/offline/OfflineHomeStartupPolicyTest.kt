@@ -94,6 +94,42 @@ class OfflineHomeStartupPolicyTest {
     }
 
     @Test
+    fun cachedHomeVisibilityDoesNotSuppressOnlineBackgroundSignIn() {
+        // Cached Home remains the visible UI; authentication can still be prepared silently.
+        assertTrue(OfflineHomeStartupPolicy.shouldStartBackgroundSignIn(
+            internetAvailable = true,
+            autoSignInAllowed = true,
+            isAuthenticated = false,
+            challengeRequired = false,
+            authenticationBusy = false,
+            signInInProgress = false
+        ))
+    }
+
+    @Test
+    fun backgroundSignInRequiresAnOnlineEligibleIdleSession() {
+        fun canStart(
+            internetAvailable: Boolean = true,
+            autoSignInAllowed: Boolean = true,
+            isAuthenticated: Boolean = false,
+            challengeRequired: Boolean = false,
+            signInInProgress: Boolean = false
+        ) = OfflineHomeStartupPolicy.shouldStartBackgroundSignIn(
+            internetAvailable = internetAvailable,
+            autoSignInAllowed = autoSignInAllowed,
+            isAuthenticated = isAuthenticated,
+            challengeRequired = challengeRequired,
+            signInInProgress = signInInProgress
+        )
+
+        assertFalse(canStart(internetAvailable = false))
+        assertFalse(canStart(autoSignInAllowed = false))
+        assertFalse(canStart(isAuthenticated = true))
+        assertFalse(canStart(challengeRequired = true))
+        assertFalse(canStart(signInInProgress = true))
+    }
+
+    @Test
     fun connectivityFailuresAreDistinguishedFromCredentialFailures() {
         assertTrue(OfflineHomeStartupPolicy.isConnectivityFailure("Portal timed out. Try again."))
         assertTrue(OfflineHomeStartupPolicy.isConnectivityFailure("No internet connection."))

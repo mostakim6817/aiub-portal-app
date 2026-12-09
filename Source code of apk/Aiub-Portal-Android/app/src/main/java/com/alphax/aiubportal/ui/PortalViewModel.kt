@@ -198,7 +198,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
 
         if (connectionRestored) {
             retryAfterConnectivityRestored()
-        } else if (internetAvailable && shouldStartBackgroundSignIn()) {
+        } else if (shouldStartBackgroundSignIn(internetAvailable)) {
             // A previous bounded attempt may have failed while the connection remained up.
             cachedLoginAttempted = false
             retriesUsed = 0
@@ -207,25 +207,20 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         if (_cacheLoaded.value) resolveStartupState()
     }
 
-    private fun shouldStartBackgroundSignIn(): Boolean {
+    private fun shouldStartBackgroundSignIn(internetAvailable: Boolean = hasInternetConnection()): Boolean {
         val state = authenticator.authState.value
-        return canAutoSignIn() &&
-            state !is PortalAuthState.Authenticated &&
-            state !is PortalAuthState.ChallengeRequired &&
-            autoLoginJob?.isActive != true &&
-            portalActionLoginJob?.isActive != true &&
-            loginJob?.isActive != true
+        return OfflineHomeStartupPolicy.shouldStartBackgroundSignIn(
+            internetAvailable = internetAvailable,
+            autoSignInAllowed = canAutoSignIn(),
+            isAuthenticated = state is PortalAuthState.Authenticated,
+            challengeRequired = state is PortalAuthState.ChallengeRequired,
+            signInInProgress = autoLoginJob?.isActive == true ||
+                portalActionLoginJob?.isActive == true || loginJob?.isActive == true
+        )
     }
 
     private fun retryAfterConnectivityRestored() {
-        if (userSignedOutManually || manualLoginRequested || _loginScreenRequested.value ||
-            !canAutoSignIn() ||
-            authenticator.authState.value is PortalAuthState.Authenticated ||
-            authenticator.authState.value is PortalAuthState.ChallengeRequired ||
-            autoLoginJob?.isActive == true ||
-            portalActionLoginJob?.isActive == true ||
-            loginJob?.isActive == true
-        ) return
+        if (!shouldStartBackgroundSignIn()) return
 
         if (cachedLoginAttempted && !OfflineLoginRetryPolicy.canRetry(retriesUsed)) {
             cachedLoginAttempted = false
@@ -346,10 +341,16 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             manualLoginInProgress = manualLoginRequested,
             userSelectedLivePortal = userSelectedLivePortal
         )
-        // A silent auth challenge/failure cannot evict the startup cache; only explicit login does.
+        // A silent auth challenge or failure must not evict the cached Home; only manual login does.
         when {
             userSignedOutManually || _loginScreenRequested.value || manualLoginRequested -> showLoginScreen()
-            shouldShowCachedHome -> showCachedHome()
+            shouldShowCachedHome -> {
+                showCachedHome()
+                // Rendering the cache must not short-circuit silent sign-in after startup/reconnect.
+                if (shouldStartBackgroundSignIn(internetAvailable)) {
+                    startAutomaticSignIn(isRetry = cachedLoginAttempted)
+                }
+            }
             authState is PortalAuthState.ChallengeRequired -> showLoginScreen()
             authState is PortalAuthState.Authenticated -> showLiveHome()
             authState is PortalAuthState.Busy -> {

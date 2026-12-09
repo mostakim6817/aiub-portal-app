@@ -38,6 +38,16 @@ object OfflineHomeStartupPolicy {
     ): Boolean = hasCachedHome && cachedHomeWasVisible && !manualLoginInProgress &&
         !portalActionRequested && !userSelectedLivePortal
 
+    /** Cached Home visibility does not suppress preparation of an authenticated live session. */
+    fun shouldStartBackgroundSignIn(
+        internetAvailable: Boolean,
+        autoSignInAllowed: Boolean,
+        isAuthenticated: Boolean,
+        challengeRequired: Boolean,
+        signInInProgress: Boolean
+    ): Boolean = internetAvailable && autoSignInAllowed && !isAuthenticated &&
+        !challengeRequired && !signInInProgress
+
     fun isConnectivityFailure(message: String): Boolean {
         val lower = message.lowercase()
         return listOf("internet", "network", "timeout", "timed out", "connection", "unreachable")

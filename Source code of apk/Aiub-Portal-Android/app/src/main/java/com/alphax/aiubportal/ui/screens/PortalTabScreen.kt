@@ -270,29 +270,6 @@ fun PortalTabScreen(
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        haptics.tick()
-                                        if (!vm.openAiubNoticesPage()) noticesModalOpen = true
-                                    },
-                                    modifier = Modifier.size(38.dp)
-                                ) {
-                                    BadgedBox(
-                                        badge = {
-                                            if (unreadNotices > 0) {
-                                                Badge(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White) {
-                                                    Text(if (unreadNotices > 99) "99+" else unreadNotices.toString(), fontSize = 9.sp)
-                                                }
-                                            }
-                                        }
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Notifications,
-                                            contentDescription = "AIUB Notices",
-                                            tint = MaterialTheme.colorScheme.onBackground
-                                        )
-                                    }
-                                }
                             }
                             Box(
                                 Modifier
