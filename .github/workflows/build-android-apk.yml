@@ -151,8 +151,11 @@ jobs:
               for log in "$RUNNER_TEMP/gradle-debug.log" "$RUNNER_TEMP/gradle-tests.log"; do
                 if [[ -f "$log" ]]; then
                   echo
-                  echo "===== ${log##*/} (last 160 lines) ====="
-                  tail -n 160 "$log"
+                  echo "===== ${log##*/} (first 180 lines) ====="
+                  head -n 180 "$log"
+                  echo
+                  echo "===== ${log##*/} (last 80 lines) ====="
+                  tail -n 80 "$log"
                 fi
               done
             } > "$GITHUB_WORKSPACE/artifacts/gradle-failure-summary.txt"
