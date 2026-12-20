@@ -1,1 +1,4 @@
-No JUnit XML report was generated.
+TEST-com.alphax.aiubportal.CaptchaExpressionTest.xml: tests=2, failures=0, errors=0
+TEST-com.alphax.aiubportal.core.offline.OfflineHomeFlowPolicyTest.xml: tests=3, failures=0, errors=0
+TEST-com.alphax.aiubportal.core.offline.OfflineHomeSnapshotParserTest.xml: tests=3, failures=0, errors=0
+TEST-com.alphax.aiubportal.core.registration.RegistrationHelperConfigParserTest.xml: tests=3, failures=0, errors=0
