@@ -19,9 +19,12 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v5
 
-      - name: Clear stale APKs from the repository checkout
+      - name: Clear stale deliverables from the repository checkout
         shell: bash
-        run: rm -f artifacts/Aiub-Portal-v1.0.1-debug.apk artifacts/Aiub-Portal-v1.0.1-release.apk
+        run: |
+          rm -f artifacts/Aiub-Portal-v1.0.1-debug.apk artifacts/Aiub-Portal-v1.0.1-release.apk
+          rm -f artifacts/gradle-failure-summary.txt
+          rm -f artifacts/test-results/*.xml
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -54,6 +57,7 @@ jobs:
           "$sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build debug APK
+        id: debug_build
         working-directory: Source code of apk/Aiub-Portal-Android
         shell: bash
         run: |
@@ -96,6 +100,7 @@ jobs:
           retention-days: 14
 
       - name: Run unit tests
+        id: unit_tests
         if: always()
         working-directory: Source code of apk/Aiub-Portal-Android
         shell: bash
@@ -106,6 +111,9 @@ jobs:
       - name: Capture unit test report
         if: always()
         working-directory: Source code of apk/Aiub-Portal-Android
+        env:
+          DEBUG_BUILD_OUTCOME: ${{ steps.debug_build.outcome }}
+          UNIT_TESTS_OUTCOME: ${{ steps.unit_tests.outcome }}
         shell: bash
         run: |
           report_dir="$GITHUB_WORKSPACE/artifacts/test-results"
@@ -135,6 +143,21 @@ jobs:
           PY
           cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt"
           cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$DEBUG_BUILD_OUTCOME" != "success" || "$UNIT_TESTS_OUTCOME" != "success" ]]; then
+            {
+              echo "APK build diagnostics for run $GITHUB_RUN_ID ($GITHUB_SHA)"
+              echo "Debug build outcome: $DEBUG_BUILD_OUTCOME"
+              echo "Unit test outcome: $UNIT_TESTS_OUTCOME"
+              for log in "$RUNNER_TEMP/gradle-debug.log" "$RUNNER_TEMP/gradle-tests.log"; do
+                if [[ -f "$log" ]]; then
+                  echo
+                  echo "===== ${log##*/} (last 160 lines) ====="
+                  tail -n 160 "$log"
+                fi
+              done
+            } > "$GITHUB_WORKSPACE/artifacts/gradle-failure-summary.txt"
+            cat "$GITHUB_WORKSPACE/artifacts/gradle-failure-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload Gradle diagnostics
         if: always()
@@ -142,6 +165,7 @@ jobs:
         with:
           name: gradle-diagnostics-${{ github.run_id }}
           path: |
+            artifacts/gradle-failure-summary.txt
             ${{ runner.temp }}/gradle-debug.log
             ${{ runner.temp }}/gradle-tests.log
             artifacts/test-results-summary.txt
@@ -169,18 +193,21 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if ! compgen -G 'artifacts/*.apk' >/dev/null; then
-            echo 'No APK was produced; nothing to publish.'
+          if ! compgen -G 'artifacts/*.apk' >/dev/null && [[ ! -f artifacts/gradle-failure-summary.txt ]]; then
+            echo 'No APK or build diagnostics were produced; nothing to publish.'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f artifacts/*.apk
-          if compgen -G 'artifacts/test-results/*.xml' >/dev/null; then
-            git add -f artifacts/test-results/*.xml
+          if compgen -G 'artifacts/*.apk' >/dev/null; then
+            git add -f artifacts/*.apk
           fi
+          git add -f -A artifacts/test-results/
           if [[ -f artifacts/test-results-summary.txt ]]; then
             git add -f artifacts/test-results-summary.txt
+          fi
+          if [[ -f artifacts/gradle-failure-summary.txt ]]; then
+            git add -f artifacts/gradle-failure-summary.txt
           fi
           if git diff --cached --quiet; then
             echo 'APK deliverables are unchanged.'
