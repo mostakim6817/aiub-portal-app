@@ -81,7 +81,6 @@ import com.alphax.aiubportal.ui.components.rememberHapticController
 import com.alphax.aiubportal.ui.portal.PortalWebSession
 import com.alphax.aiubportal.ui.screens.DownloadsTabScreen
 import com.alphax.aiubportal.ui.screens.LoginScreen
-import com.alphax.aiubportal.ui.screens.OfflineHomeScreen
 import com.alphax.aiubportal.ui.screens.PortalTabScreen
 import com.alphax.aiubportal.ui.screens.SettingsTabScreen
 import com.alphax.aiubportal.ui.theme.PortalTheme
@@ -163,7 +162,6 @@ private fun PortalShell(
     val runningCount = downloads.count { it.phase == DownloadPhase.ACTIVE || it.phase == DownloadPhase.QUEUED }
     val overlayOpen by PortalWebSession.openNoticeOverlay.collectAsState()
     val bottomNavVisible by PortalWebSession.bottomBarVisible.collectAsState()
-    val showOnlinePortal by vm.showOnlinePortal.collectAsState()
     val authenticated = authState is PortalAuthState.Authenticated
     val renderBottomNav = !showLogin && (selectedTab != "portal" || overlayOpen == null || bottomNavVisible)
 
@@ -179,7 +177,7 @@ private fun PortalShell(
     BackHandler(enabled = showLogin) { onHideLogin() }
     BackHandler(enabled = selectedTab != "portal" && !showLogin) {
         selectedTab = "portal"
-        if (showOnlinePortal) vm.returnToLivePortalHome() else vm.showOfflineHome()
+        vm.showOfflineHome()
     }
 
     fun selectTab(destId: String) {
@@ -187,7 +185,7 @@ private fun PortalShell(
         if (destId == "portal") {
             selectedTab = "portal"
             PortalWebSession.dismissNoticeOverlay()
-            if (showOnlinePortal) vm.returnToLivePortalHome() else vm.showOfflineHome()
+            vm.showOfflineHome()
             return
         }
         if (selectedTab != destId) selectedTab = destId
@@ -261,38 +259,23 @@ private fun PortalShell(
         }
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
-            // Keep the authenticated WebView mounted behind Offline Home so its cookies,
-            // history, and portal session stay warm while the cached dashboard is visible.
-            if (authenticated) {
+            // The portal's own webpage is the Home screen online and offline; keep the same
+            // authenticated WebView mounted while switching to Files or Settings.
+            if (authenticated || selectedTab == "portal") {
                 PortalTabScreen(
                     vm = vm,
-                    isActiveTab = selectedTab == "portal" && showOnlinePortal && !showLogin,
+                    isActiveTab = selectedTab == "portal" && !showLogin,
                     darkTheme = darkTheme,
                     onOpenSettings = {
                         haptics.tick()
                         selectedTab = "settings"
-                    }
+                    },
+                    onOpenLogin = onShowLogin
                 )
             }
 
-            if (selectedTab == "portal") {
-                when {
-                    showLogin -> LoginScreen(vm, onCancel = onHideLogin)
-                    showOnlinePortal && authenticated -> Unit
-                    else -> OfflineHomeScreen(
-                        vm = vm,
-                        onSignIn = {
-                            haptics.tick()
-                            selectedTab = "portal"
-                            vm.showOfflineHome()
-                            onShowLogin()
-                        },
-                        onOpenLivePortal = {
-                            haptics.tick()
-                            vm.openOnlinePortalHome()
-                        }
-                    )
-                }
+            if (selectedTab == "portal" && showLogin) {
+                LoginScreen(vm, onCancel = onHideLogin)
             }
 
             AnimatedVisibility(

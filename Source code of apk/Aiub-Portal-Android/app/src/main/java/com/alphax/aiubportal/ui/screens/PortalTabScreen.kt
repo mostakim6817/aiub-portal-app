@@ -54,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,7 +72,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.alphax.aiubportal.core.model.PortalAuthState
 import com.alphax.aiubportal.core.network.PortalSessionClient
+import com.alphax.aiubportal.core.offline.OfflineHomeAction
+import com.alphax.aiubportal.core.offline.OfflineHomeFlowPolicy
+import com.alphax.aiubportal.core.offline.isSafeStudentPortalPath
 import com.alphax.aiubportal.ui.PortalViewModel
 import com.alphax.aiubportal.ui.components.AnimatedProgressBar
 import com.alphax.aiubportal.ui.components.NetworkErrorPlaceholder
@@ -95,9 +100,21 @@ fun PortalTabScreen(
     vm: PortalViewModel,
     isActiveTab: Boolean = true,
     darkTheme: Boolean = true,
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onOpenLogin: () -> Unit = {}
 ) {
     val profile by vm.profile.collectAsState()
+    val homeArchive by vm.portalHomeArchive.collectAsState()
+    val pendingHomeArchive by vm.pendingPortalHomeArchive.collectAsState()
+    val homeArchiveReady by vm.portalHomeArchiveReady.collectAsState()
+    val internetAvailable by vm.internetAvailable.collectAsState()
+    val authState by vm.authenticator.authState.collectAsState()
+    val webViewGeneration by PortalWebSession.webViewGeneration.collectAsState()
+    val displayedHomeArchive = OfflineHomeFlowPolicy.portalHomePageToDisplay(
+        internetAvailable = internetAvailable,
+        activePage = homeArchive,
+        pendingPage = pendingHomeArchive
+    )
     val haptics = rememberHapticController()
     val progress by PortalWebSession.loadFraction.collectAsState()
     val rawTitle by PortalWebSession.pageTitle.collectAsState()
@@ -121,7 +138,6 @@ fun PortalTabScreen(
 
     val onHomePage = remember(currentUrl) { isHomeDashboardUrl(currentUrl) }
     val sectionLabel = remember(currentUrl, rawTitle) { resolveSectionTitle(currentUrl, rawTitle) }
-
     val fileCallbackHolder = remember { arrayOfNulls<ValueCallback<Array<Uri>>>(1) }
     val fileChooserLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val cb = fileCallbackHolder[0]
@@ -138,6 +154,18 @@ fun PortalTabScreen(
         PortalWebSession.onRequestSettingsTab = onOpenSettings
         PortalWebSession.onSettingsSyncedFromWeb = { vm.syncExtensionTogglesFromStore() }
         PortalWebSession.onOpenInAppNotice = { url, title -> PortalWebSession.showNoticeOverlay(url, title) }
+        PortalWebSession.onCapturePortalHomeArchive = { bytes -> vm.savePortalHomeArchive(bytes) }
+        PortalWebSession.onOfflinePortalNavigation = { path, title ->
+            if (isSafeStudentPortalPath(path)) {
+                vm.requestPortalAction(
+                    OfflineHomeAction(
+                        id = "web-${path.hashCode()}",
+                        title = title.ifBlank { "Portal page" },
+                        portalPath = path
+                    )
+                )
+            }
+        }
         PortalWebSession.onOpenFilePicker = { params, callback ->
             fileCallbackHolder[0]?.onReceiveValue(null)
             fileCallbackHolder[0] = callback
@@ -157,6 +185,8 @@ fun PortalTabScreen(
             PortalWebSession.onRequestSettingsTab = null
             PortalWebSession.onSettingsSyncedFromWeb = null
             PortalWebSession.onOpenInAppNotice = null
+            PortalWebSession.onCapturePortalHomeArchive = null
+            PortalWebSession.onOfflinePortalNavigation = null
             PortalWebSession.onOpenFilePicker = null
             fileCallbackHolder[0]?.onReceiveValue(null)
             fileCallbackHolder[0] = null
@@ -164,6 +194,16 @@ fun PortalTabScreen(
     }
 
     LaunchedEffect(darkTheme) { PortalWebSession.updateDarkTheme(darkTheme) }
+
+    LaunchedEffect(internetAvailable) {
+        PortalWebSession.setInternetAvailable(internetAvailable)
+    }
+
+    LaunchedEffect(homeArchiveReady, displayedHomeArchive?.savedAtMillis, internetAvailable) {
+        if (homeArchiveReady && displayedHomeArchive != null) {
+            PortalWebSession.setCachedHomeArchive(displayedHomeArchive)
+        }
+    }
 
     LaunchedEffect(currentUrl, ready, errorText) {
         vm.onPortalPageStatusChanged(currentUrl, ready, errorText != null)
@@ -235,6 +275,11 @@ fun PortalTabScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                            if (authState !is PortalAuthState.Authenticated && authState !is PortalAuthState.Busy) {
+                                TextButton(onClick = { haptics.tick(); onOpenLogin() }) {
+                                    Text("Sign in", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
                             }
                             Box(
                                 Modifier
@@ -318,6 +363,11 @@ fun PortalTabScreen(
                                     .weight(1f)
                                     .padding(start = if (drawerOpen) 12.dp else 6.dp, end = 6.dp)
                             )
+                            if (authState !is PortalAuthState.Authenticated && authState !is PortalAuthState.Busy) {
+                                TextButton(onClick = { haptics.tick(); onOpenLogin() }) {
+                                    Text("Sign in", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                            }
                             IconButton(
                                 onClick = {
                                     haptics.tick()
@@ -402,39 +452,69 @@ fun PortalTabScreen(
                 }
             }
 
+            if (pendingHomeArchive != null) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Saved portal Home update ready",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        TextButton(onClick = { haptics.tick(); vm.loadPendingPortalHomeArchive() }) {
+                            Text("Load", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
             if (progress < 1f) AnimatedProgressBar(progress, heightDp = 3)
 
             Box(Modifier.fillMaxSize()) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        val wv = PortalWebSession.obtainWebView(
-                            ctx,
-                            PortalSessionClient.resolvePortalUrl(vm.authenticator.entryUrl),
-                            darkTheme
-                        )
-                        (wv.parent as? ViewGroup)?.removeView(wv)
-                        val swipe = SwipeRefreshLayout(ctx).apply {
-                            addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                            setColorSchemeColors(refreshAccent)
-                            setDistanceToTriggerSync((130 * ctx.resources.displayMetrics.density).toInt())
-                            setOnChildScrollUpCallback { _, _ -> PortalWebSession.swipeRefreshLocked || wv.canScrollVertically(-1) }
-                            setOnRefreshListener { PortalWebSession.reloadIfRegistrationHelperStopped() }
-                            visibility = if (isActiveTab && openNotice == null) View.VISIBLE else View.INVISIBLE
+                key(webViewGeneration) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            if (homeArchiveReady && displayedHomeArchive != null) {
+                                PortalWebSession.setCachedHomeArchive(displayedHomeArchive)
+                            }
+                            val wv = PortalWebSession.obtainWebView(
+                                ctx,
+                                PortalSessionClient.resolvePortalUrl(vm.authenticator.entryUrl),
+                                darkTheme
+                            )
+                            (wv.parent as? ViewGroup)?.removeView(wv)
+                            val swipe = SwipeRefreshLayout(ctx).apply {
+                                addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                                setColorSchemeColors(refreshAccent)
+                                setDistanceToTriggerSync((130 * ctx.resources.displayMetrics.density).toInt())
+                                setOnChildScrollUpCallback { _, _ -> PortalWebSession.swipeRefreshLocked || wv.canScrollVertically(-1) }
+                                setOnRefreshListener { PortalWebSession.reloadIfRegistrationHelperStopped() }
+                                visibility = if (isActiveTab && openNotice == null) View.VISIBLE else View.INVISIBLE
+                            }
+                            PortalWebSession.pullToRefresh = swipe
+                            swipe
+                        },
+                        update = { swipe ->
+                            swipe.visibility = if (isActiveTab && openNotice == null) View.VISIBLE else View.INVISIBLE
                         }
-                        PortalWebSession.pullToRefresh = swipe
-                        swipe
-                    },
-                    update = { swipe ->
-                        swipe.visibility = if (isActiveTab && openNotice == null) View.VISIBLE else View.INVISIBLE
-                    }
-                )
+                    )
+                }
 
-                androidx.compose.animation.AnimatedVisibility(visible = !ready, enter = fadeIn(), exit = fadeOut(tween(500))) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !ready || (!internetAvailable && !homeArchiveReady),
+                    enter = fadeIn(),
+                    exit = fadeOut(tween(500))
+                ) {
                     PortalLoadingPlaceholder(darkTheme = darkTheme)
                 }
 
-                if (errorText != null) {
+                if (errorText != null && (internetAvailable || homeArchiveReady)) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                         NetworkErrorPlaceholder(errorText!!) {
                             haptics.click()

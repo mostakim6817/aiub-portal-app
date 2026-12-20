@@ -97,9 +97,9 @@ fun LoginScreen(vm: PortalViewModel, onCancel: (() -> Unit)? = null) {
         if (onCancel != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { onCancel.invoke() }) {
-                    Icon(Icons.Default.ArrowBack, "Back to Offline Home")
+                    Icon(Icons.Default.ArrowBack, "Back to Home")
                 }
-                TextButton(onClick = { onCancel.invoke() }) { Text("Offline Home") }
+                TextButton(onClick = { onCancel.invoke() }) { Text("Home") }
             }
         }
         Spacer(Modifier.height(20.dp))

@@ -1,10 +1,24 @@
 package com.alphax.aiubportal.core.offline
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OfflineHomeFlowPolicyTest {
+    @Test
+    fun offlineHomeUsesNewestSavedPortalPageButOnlineHomeStaysLive() {
+        val activePage = CachedHomeArchive("S123", 10L, byteArrayOf(1))
+        val pendingPage = CachedHomeArchive("S123", 20L, byteArrayOf(2))
+
+        assertSame(activePage, OfflineHomeFlowPolicy.portalHomePageToDisplay(true, activePage, pendingPage))
+        assertSame(pendingPage, OfflineHomeFlowPolicy.portalHomePageToDisplay(false, activePage, pendingPage))
+        assertSame(activePage, OfflineHomeFlowPolicy.portalHomePageToDisplay(false, activePage, null))
+        assertNull(OfflineHomeFlowPolicy.portalHomePageToDisplay(true, null, pendingPage))
+        assertSame(pendingPage, OfflineHomeFlowPolicy.portalHomePageToDisplay(false, null, pendingPage))
+    }
+
     @Test
     fun backgroundLoginOnlyStartsForOnlineSavedCredentialsWhenNotSignedOutOrBusy() {
         fun canStart(

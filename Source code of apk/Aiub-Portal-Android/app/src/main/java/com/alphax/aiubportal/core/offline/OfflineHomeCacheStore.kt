@@ -34,6 +34,35 @@ class OfflineHomeCacheStore(context: Context) {
     private val cacheDirectory = context.filesDir
     private val activeCacheFile = File(cacheDirectory, ACTIVE_CACHE_FILE_NAME)
     private val pendingCacheFile = File(cacheDirectory, PENDING_CACHE_FILE_NAME)
+    private val activePortalPageFile = File(cacheDirectory, ACTIVE_PORTAL_PAGE_FILE_NAME)
+    private val pendingPortalPageFile = File(cacheDirectory, PENDING_PORTAL_PAGE_FILE_NAME)
+
+    @Synchronized
+    fun loadPortalPageForAccount(studentId: String): CachedHomeArchive? =
+        loadFromFile(activePortalPageFile, studentId)
+
+    @Synchronized
+    fun loadPendingPortalPageForAccount(studentId: String): CachedHomeArchive? =
+        loadFromFile(pendingPortalPageFile, studentId)
+
+    @Synchronized
+    fun savePendingPortalPageForAccount(
+        studentId: String,
+        archiveBytes: ByteArray,
+        savedAtMillis: Long = System.currentTimeMillis()
+    ) {
+        saveToFile(pendingPortalPageFile, studentId, archiveBytes, savedAtMillis)
+    }
+
+    /** Promotes a captured copy of the actual portal page when the user explicitly chooses Load. */
+    @Synchronized
+    fun applyPendingPortalPageForAccount(studentId: String): CachedHomeArchive? {
+        val pending = loadFromFile(pendingPortalPageFile, studentId) ?: return null
+        saveToFile(activePortalPageFile, pending.studentId, pending.archiveBytes, pending.savedAtMillis)
+        pendingPortalPageFile.delete()
+        File(cacheDirectory, "$PENDING_PORTAL_PAGE_FILE_NAME.tmp").delete()
+        return pending
+    }
 
     @Synchronized
     fun loadForAccount(studentId: String): CachedHomeArchive? = loadFromFile(activeCacheFile, studentId)
@@ -64,14 +93,18 @@ class OfflineHomeCacheStore(context: Context) {
     @Synchronized
     fun clearPending() {
         pendingCacheFile.delete()
+        pendingPortalPageFile.delete()
         File(cacheDirectory, "$PENDING_CACHE_FILE_NAME.tmp").delete()
+        File(cacheDirectory, "$PENDING_PORTAL_PAGE_FILE_NAME.tmp").delete()
     }
 
     @Synchronized
     fun clear() {
         activeCacheFile.delete()
+        activePortalPageFile.delete()
         clearPending()
         File(cacheDirectory, "$ACTIVE_CACHE_FILE_NAME.tmp").delete()
+        File(cacheDirectory, "$ACTIVE_PORTAL_PAGE_FILE_NAME.tmp").delete()
     }
 
     private fun loadFromFile(file: File, studentId: String): CachedHomeArchive? {
@@ -189,6 +222,8 @@ class OfflineHomeCacheStore(context: Context) {
     private companion object {
         const val ACTIVE_CACHE_FILE_NAME = "offline_home_active.enc"
         const val PENDING_CACHE_FILE_NAME = "offline_home_pending.enc"
+        const val ACTIVE_PORTAL_PAGE_FILE_NAME = "offline_portal_home_active.enc"
+        const val PENDING_PORTAL_PAGE_FILE_NAME = "offline_portal_home_pending.enc"
         const val KEY_ALIAS = "aiub_offline_home_archive_v1"
         const val ANDROID_KEY_STORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

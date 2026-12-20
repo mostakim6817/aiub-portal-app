@@ -14,6 +14,7 @@ import com.alphax.aiubportal.core.auth.PortalAuthenticator
 import com.alphax.aiubportal.core.model.PortalAuthState
 import com.alphax.aiubportal.core.model.PortalSettings
 import com.alphax.aiubportal.core.model.StudentProfile
+import com.alphax.aiubportal.core.offline.CachedHomeArchive
 import com.alphax.aiubportal.core.offline.OfflineHomeAction
 import com.alphax.aiubportal.core.offline.OfflineHomeCacheStore
 import com.alphax.aiubportal.core.offline.OfflineHomeFlowPolicy
@@ -61,6 +62,15 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private val _offlineHomeSnapshot = MutableStateFlow<OfflineHomeSnapshot?>(null)
     val offlineHomeSnapshot: StateFlow<OfflineHomeSnapshot?> = _offlineHomeSnapshot
 
+    private val _portalHomeArchive = MutableStateFlow<CachedHomeArchive?>(null)
+    val portalHomeArchive: StateFlow<CachedHomeArchive?> = _portalHomeArchive
+
+    private val _pendingPortalHomeArchive = MutableStateFlow<CachedHomeArchive?>(null)
+    val pendingPortalHomeArchive: StateFlow<CachedHomeArchive?> = _pendingPortalHomeArchive
+
+    private val _portalHomeArchiveReady = MutableStateFlow(false)
+    val portalHomeArchiveReady: StateFlow<Boolean> = _portalHomeArchiveReady
+
     private val _offlineHomeState = MutableStateFlow(OfflineHomeUiState())
     val offlineHomeState: StateFlow<OfflineHomeUiState> = _offlineHomeState
 
@@ -71,6 +81,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     val showOnlinePortal: StateFlow<Boolean> = _showOnlinePortal
 
     private val _internetAvailable = MutableStateFlow(isInternetAvailableNow())
+    val internetAvailable: StateFlow<Boolean> = _internetAvailable
 
     private var userSignedOutManually = false
     private var autoSignInRequested = false
@@ -106,6 +117,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     init {
         DownloadRepository.initialize(app)
         PortalWebSession.attachPreferences(preferences)
+        PortalWebSession.setInternetAvailable(_internetAvailable.value)
         runCatching { connectivityManager.registerDefaultNetworkCallback(networkCallback) }
 
         loadInitialOfflineHome()
@@ -118,6 +130,14 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private data class SignInRequest(val studentId: String, val password: String)
+
+    private data class RestoredOfflineHome(
+        val activeSnapshot: OfflineHomeSnapshot?,
+        val pendingSnapshot: OfflineHomeSnapshot?,
+        val profile: StudentProfile?,
+        val activePortalPage: CachedHomeArchive?,
+        val pendingPortalPage: CachedHomeArchive?
+    )
 
     private fun handleAuthState(state: PortalAuthState) {
         when (state) {
@@ -190,6 +210,11 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                     preferences.lastPortalStudentId = authenticatedStudentId
                 }
                 _pendingActionTitle.value = pendingPortalAction?.let { "Connecting to open ${it.title}…" }
+                _showOnlinePortal.value = _internetAvailable.value
+                PortalWebSession.setInternetAvailable(_internetAvailable.value)
+                PortalWebSession.activeWebView?.let {
+                    PortalWebSession.returnToPortalHome(preferLive = _internetAvailable.value)
+                }
                 refreshOfflineHome()
                 dispatchPendingPortalActionIfReady()
             }
@@ -198,6 +223,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadInitialOfflineHome() {
+        _portalHomeArchiveReady.value = false
         viewModelScope.launch {
             pendingCacheClearJob?.join()
             val loadGeneration = cacheLoadGeneration
@@ -205,29 +231,43 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
             val loaded = withContext(Dispatchers.IO) {
                 val activeArchive = cacheStore.loadForAccount(activeAccountId)
                 val pendingArchive = cacheStore.loadPendingForAccount(activeAccountId)
+                val activePortalPage = cacheStore.loadPortalPageForAccount(activeAccountId)
+                val pendingPortalPage = cacheStore.loadPendingPortalPageForAccount(activeAccountId)
                 val activeSnapshot = activeArchive?.let { OfflineHomeSnapshotCodec.decode(it.archiveBytes) }
                     ?.takeIf { it.studentId.equals(activeAccountId, ignoreCase = true) }
                 val pendingSnapshot = pendingArchive?.let { OfflineHomeSnapshotCodec.decode(it.archiveBytes) }
                     ?.takeIf { it.studentId.equals(activeAccountId, ignoreCase = true) }
                 val activeProfile = activeSnapshot?.let(::profileForSnapshot)
                     ?: cachedProfileForAccount(activeAccountId)
-                Triple(activeSnapshot, pendingSnapshot, activeProfile)
+                RestoredOfflineHome(
+                    activeSnapshot = activeSnapshot,
+                    pendingSnapshot = pendingSnapshot,
+                    profile = activeProfile,
+                    activePortalPage = activePortalPage,
+                    pendingPortalPage = pendingPortalPage
+                )
             }
 
             if (loadGeneration != cacheLoadGeneration ||
                 !selectedOfflineHomeStudentId.equals(activeAccountId, ignoreCase = true)
             ) return@launch
 
-            val activeSnapshot = loaded.first
-            val pendingSnapshot = loaded.second
-            if (pendingSnapshot != null && activeAccountId.isNotBlank()) {
-                // Repair the metadata if a process stopped between writing the archive and its owner ID.
+            val activeSnapshot = loaded.activeSnapshot
+            val pendingSnapshot = loaded.pendingSnapshot
+            _portalHomeArchive.value = loaded.activePortalPage
+            _pendingPortalHomeArchive.value = loaded.pendingPortalPage
+            _portalHomeArchiveReady.value = true
+            if ((pendingSnapshot != null || loaded.pendingPortalPage != null) && activeAccountId.isNotBlank()) {
+                // Repair metadata if a process stopped after saving a staged page but before saving its owner ID.
                 preferences.pendingCachedHomeStudentId = activeAccountId
             }
-            hasPendingCachedUpdate = pendingSnapshot != null
-            pendingUpdateTimestamp = pendingSnapshot?.fetchedAtMillis
+            hasPendingCachedUpdate = pendingSnapshot != null || loaded.pendingPortalPage != null
+            pendingUpdateTimestamp = listOfNotNull(
+                pendingSnapshot?.fetchedAtMillis,
+                loaded.pendingPortalPage?.savedAtMillis
+            ).maxOrNull()
             _offlineHomeSnapshot.value = activeSnapshot
-            _profile.value = loaded.third
+            _profile.value = loaded.profile
 
             // Cache restoration must not overwrite a newer sign-in, refresh, or queued-action status.
             if (authenticator.authState.value !is PortalAuthState.Idle ||
@@ -235,24 +275,24 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
                 _offlineHomeState.value.phase != OfflineHomePhase.IDLE
             ) {
                 _offlineHomeState.value = _offlineHomeState.value.copy(
-                    updatedAtMillis = pendingSnapshot?.fetchedAtMillis
-                        ?: _offlineHomeSnapshot.value?.fetchedAtMillis,
-                    hasStagedUpdate = pendingSnapshot != null
+                    updatedAtMillis = pendingUpdateTimestamp ?: _offlineHomeSnapshot.value?.fetchedAtMillis,
+                    hasStagedUpdate = hasPendingCachedUpdate
                 )
                 return@launch
             }
-            if (pendingSnapshot != null) {
+            if (hasPendingCachedUpdate) {
                 _offlineHomeState.value = OfflineHomeUiState(
                     phase = OfflineHomePhase.READY_TO_LOAD,
-                    message = "A saved Home update is ready to load.",
-                    updatedAtMillis = pendingSnapshot.fetchedAtMillis,
+                    message = "A saved portal Home page is ready to load.",
+                    updatedAtMillis = pendingUpdateTimestamp,
                     hasStagedUpdate = true
                 )
-            } else if (_offlineHomeSnapshot.value != null) {
+            } else if (_portalHomeArchive.value != null || _offlineHomeSnapshot.value != null) {
                 _offlineHomeState.value = OfflineHomeUiState(
                     phase = OfflineHomePhase.IDLE,
-                    message = "Saved Home copy",
-                    updatedAtMillis = _offlineHomeSnapshot.value?.fetchedAtMillis
+                    message = "Saved portal Home copy",
+                    updatedAtMillis = _portalHomeArchive.value?.savedAtMillis
+                        ?: _offlineHomeSnapshot.value?.fetchedAtMillis
                 )
             } else {
                 _offlineHomeState.value = OfflineHomeUiState(
@@ -504,6 +544,117 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Saves a full WebView archive of the real portal Home page into the staged, account-bound slot. */
+    fun savePortalHomeArchive(archiveBytes: ByteArray) {
+        if (archiveBytes.isEmpty() || authenticator.authState.value !is PortalAuthState.Authenticated) return
+        val studentId = authenticator.signedInUser.trim().ifBlank { preferences.savedUserId.trim() }
+        if (studentId.isBlank()) return
+
+        val archiveCopy = archiveBytes.copyOf()
+        val savedAt = System.currentTimeMillis()
+        val generation = cacheLoadGeneration
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    cacheStore.savePendingPortalPageForAccount(studentId, archiveCopy, savedAt)
+                }
+                if (generation != cacheLoadGeneration ||
+                    !selectedOfflineHomeStudentId.equals(studentId, ignoreCase = true) ||
+                    authenticator.authState.value !is PortalAuthState.Authenticated
+                ) return@launch
+
+                preferences.pendingCachedHomeStudentId = studentId
+                _pendingPortalHomeArchive.value = CachedHomeArchive(studentId, savedAt, archiveCopy)
+                hasPendingCachedUpdate = true
+                pendingUpdateTimestamp = maxOf(pendingUpdateTimestamp ?: 0L, savedAt)
+                val previous = _offlineHomeState.value
+                _offlineHomeState.value = previous.copy(
+                    phase = if (previous.phase == OfflineHomePhase.SIGNING_IN ||
+                        previous.phase == OfflineHomePhase.LOADING_HOME
+                    ) previous.phase else OfflineHomePhase.READY_TO_LOAD,
+                    message = "The portal Home page was saved. Tap Load to use this copy offline.",
+                    updatedAtMillis = savedAt,
+                    hasStagedUpdate = true,
+                    requiresManualSignIn = false
+                )
+            } catch (error: Throwable) {
+                showMessage(error.message?.let { "Couldn't save the portal Home page: $it" }
+                    ?: "Couldn't save the portal Home page for offline use.")
+            }
+        }
+    }
+
+    /** Applies the captured webpage, not a native reconstruction, and stays on that saved page. */
+    fun loadPendingPortalHomeArchive() {
+        val studentId = _pendingPortalHomeArchive.value?.studentId
+            ?: preferences.pendingCachedHomeStudentId.ifBlank { selectedOfflineHomeStudentId }
+        if (studentId.isBlank() ||
+            (selectedOfflineHomeStudentId.isNotBlank() &&
+                !selectedOfflineHomeStudentId.equals(studentId, ignoreCase = true))
+        ) {
+            showMessage("There isn't a saved portal Home page for this account yet.")
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                val promotedPage = withContext(Dispatchers.IO) {
+                    cacheStore.applyPendingPortalPageForAccount(studentId)
+                        ?: throw IllegalStateException("There isn't a saved portal Home page to load.")
+                }
+                val promotedSnapshot = withContext(Dispatchers.IO) {
+                    cacheStore.applyPendingForAccount(studentId)
+                }?.let { OfflineHomeSnapshotCodec.decode(it.archiveBytes) }
+                    ?.takeIf { it.studentId.equals(studentId, ignoreCase = true) }
+
+                selectedOfflineHomeStudentId = studentId
+                _portalHomeArchive.value = promotedPage
+                _offlineHomeSnapshot.value = promotedSnapshot ?: _offlineHomeSnapshot.value
+                if (promotedSnapshot != null) {
+                    preferences.saveCachedProfile(
+                        studentId = promotedSnapshot.studentId,
+                        fullName = promotedSnapshot.studentName,
+                        avatarJpegBase64 = promotedSnapshot.profileAvatarJpegBase64
+                    )
+                    _profile.value = withContext(Dispatchers.Default) { profileForSnapshot(promotedSnapshot) }
+                }
+                val remaining = withContext(Dispatchers.IO) {
+                    cacheStore.loadPendingPortalPageForAccount(studentId) to
+                        cacheStore.loadPendingForAccount(studentId)
+                }
+                _pendingPortalHomeArchive.value = remaining.first
+                hasPendingCachedUpdate = remaining.first != null || remaining.second != null
+                pendingUpdateTimestamp = remaining.first?.savedAtMillis
+                    ?: remaining.second?.savedAtMillis
+                if (!hasPendingCachedUpdate) preferences.pendingCachedHomeStudentId = ""
+
+                // Loading a saved Home is the latest intent: leave queued destinations for a later tap.
+                pendingPortalAction = null
+                _pendingActionTitle.value = null
+                _showOnlinePortal.value = false
+                liveHomeReady = true
+                _offlineHomeState.value = OfflineHomeUiState(
+                    phase = if (hasPendingCachedUpdate) OfflineHomePhase.READY_TO_LOAD else OfflineHomePhase.IDLE,
+                    message = if (hasPendingCachedUpdate) "Another saved portal Home page is ready to load."
+                        else "Saved portal Home page loaded.",
+                    updatedAtMillis = promotedPage.savedAtMillis,
+                    hasStagedUpdate = hasPendingCachedUpdate
+                )
+                PortalWebSession.loadCachedHomeArchive(
+                    promotedPage.archiveBytes,
+                    studentId,
+                    promotedPage.savedAtMillis
+                )
+            } catch (error: Throwable) {
+                _offlineHomeState.value = _offlineHomeState.value.copy(
+                    phase = OfflineHomePhase.FAILED,
+                    message = error.message?.takeIf { it.isNotBlank() }
+                        ?: "Couldn't load the saved portal Home page."
+                )
+            }
+        }
+    }
+
     private fun profileForSnapshot(snapshot: OfflineHomeSnapshot): StudentProfile {
         val cachedProfile = cachedProfileForAccount(snapshot.studentId)
         val bitmap = snapshot.profileAvatarJpegBase64?.let { encoded ->
@@ -552,7 +703,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
         Base64.encodeToString(bytes, Base64.NO_WRAP)
     }.getOrNull()
 
-    /** Called once by the app shell: auto sign-in never changes the visible Offline Home screen. */
+    /** Called once by the app shell: auto sign-in does not replace the portal Home with another screen. */
     fun attemptAutoSignIn() {
         if (autoSignInRequested) return
         autoSignInRequested = true
@@ -610,9 +761,14 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearVisibleHomeIfAccountChanges(studentId: String) {
         val normalizedId = studentId.trim()
         if (normalizedId.isBlank()) return
-        val selectedAccountChanged = selectedOfflineHomeStudentId.isNotBlank() &&
-            !selectedOfflineHomeStudentId.equals(normalizedId, ignoreCase = true)
-        if (selectedAccountChanged) cacheLoadGeneration++
+        val selectedAccountChanged = !selectedOfflineHomeStudentId.equals(normalizedId, ignoreCase = true)
+        if (selectedAccountChanged) {
+            cacheLoadGeneration++
+            _portalHomeArchive.value = null
+            _pendingPortalHomeArchive.value = null
+            _portalHomeArchiveReady.value = false
+            PortalWebSession.clearCachedHomeArchive()
+        }
         selectedOfflineHomeStudentId = normalizedId
 
         val snapshotOwner = _offlineHomeSnapshot.value?.studentId.orEmpty()
@@ -763,29 +919,44 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openOnlinePortalHome() {
+        if (!_internetAvailable.value) {
+            showOfflineHome()
+            return
+        }
         if (authenticator.authState.value is PortalAuthState.Authenticated && PortalWebSession.activeWebView != null) {
             pendingPortalAction = null
             _pendingActionTitle.value = null
             _showOnlinePortal.value = true
-            PortalWebSession.returnToPortalHome()
+            PortalWebSession.returnToPortalHome(preferLive = true)
             return
         }
         requestPortalAction(OfflineHomeAction("live-home", "Live Home", "/Student/Home/Index/5"))
     }
 
     fun returnToLivePortalHome() {
-        if (authenticator.authState.value is PortalAuthState.Authenticated && PortalWebSession.activeWebView != null) {
-            pendingPortalAction = null
-            _pendingActionTitle.value = null
-            _showOnlinePortal.value = true
-            PortalWebSession.returnToPortalHome()
-        } else {
-            openOnlinePortalHome()
-        }
+        openOnlinePortalHome()
     }
 
+    /** The Home tab is the portal webpage itself: live when signed in online, saved archive otherwise. */
     fun showOfflineHome() {
-        _showOnlinePortal.value = false
+        val canOpenLiveHome = _internetAvailable.value &&
+            authenticator.authState.value is PortalAuthState.Authenticated &&
+            PortalWebSession.activeWebView != null
+        _showOnlinePortal.value = canOpenLiveHome
+        PortalWebSession.setInternetAvailable(_internetAvailable.value)
+        pendingPortalAction = null
+        _pendingActionTitle.value = null
+        if (canOpenLiveHome) {
+            PortalWebSession.returnToPortalHome(preferLive = true)
+        } else if (_internetAvailable.value) {
+            PortalWebSession.activeWebView?.let {
+                PortalWebSession.returnToPortalHome(preferLive = true)
+            }
+        } else {
+            (_pendingPortalHomeArchive.value ?: _portalHomeArchive.value)?.let { archive ->
+                PortalWebSession.loadCachedHomeArchive(archive.archiveBytes, archive.studentId, archive.savedAtMillis)
+            }
+        }
     }
 
     /** PortalTabScreen reports page readiness so queued offline taps run only after the live Home is warm. */
@@ -821,6 +992,7 @@ class PortalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun handleConnectivityChanged(isOnline: Boolean) {
+        PortalWebSession.setInternetAvailable(isOnline)
         if (!isOnline) {
             if (pendingPortalAction != null) {
                 _pendingActionTitle.value = "Waiting for internet to open ${pendingPortalAction?.title}"

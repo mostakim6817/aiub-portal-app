@@ -25,6 +25,13 @@ data class OfflineHomeUiState(
 
 /** Pure state decisions shared with the startup/retry policy tests. */
 object OfflineHomeFlowPolicy {
+    /** Offline Home shows the freshest saved webpage; online Home keeps the live portal page active. */
+    fun portalHomePageToDisplay(
+        internetAvailable: Boolean,
+        activePage: CachedHomeArchive?,
+        pendingPage: CachedHomeArchive?
+    ): CachedHomeArchive? = if (internetAvailable) activePage else pendingPage ?: activePage
+
     fun shouldStartBackgroundSignIn(
         internetAvailable: Boolean,
         autoSignInEnabled: Boolean,
