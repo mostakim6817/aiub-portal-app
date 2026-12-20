@@ -104,6 +104,7 @@ fun PortalTabScreen(
     val currentUrl by PortalWebSession.activeUrl.collectAsState()
     val canBack by PortalWebSession.backAvailable.collectAsState()
     val canForward by PortalWebSession.forwardAvailable.collectAsState()
+    val offlineActionOpen by PortalWebSession.offlineActionOpen.collectAsState()
     val errorText by PortalWebSession.errorText.collectAsState()
     val ready by PortalWebSession.initialLoadComplete.collectAsState()
     val unreadNotices by PortalWebSession.unreadNoticeCount.collectAsState()
@@ -164,6 +165,10 @@ fun PortalTabScreen(
 
     LaunchedEffect(darkTheme) { PortalWebSession.updateDarkTheme(darkTheme) }
 
+    LaunchedEffect(currentUrl, ready, errorText) {
+        vm.onPortalPageStatusChanged(currentUrl, ready, errorText != null)
+    }
+
     LaunchedEffect(isActiveTab, openNotice) {
         if ((!isActiveTab || openNotice != null) && PortalWebSession.isRegistrationHelperRunning()) {
             vm.stopRegistrationHelper()
@@ -176,14 +181,14 @@ fun PortalTabScreen(
         }
     }
 
-    BackHandler(enabled = isActiveTab && openNotice == null && (drawerOpen || canBack)) {
+    BackHandler(enabled = isActiveTab && openNotice == null && (drawerOpen || canBack || offlineActionOpen)) {
         if (drawerOpen) {
             PortalWebSession.activeWebView?.evaluateJavascript(
                 "window.__aiubToggleMenuDrawer && window.__aiubToggleMenuDrawer(false);",
                 null
             )
         } else {
-            PortalWebSession.activeWebView?.goBack()
+            PortalWebSession.handlePortalBack()
         }
     }
 

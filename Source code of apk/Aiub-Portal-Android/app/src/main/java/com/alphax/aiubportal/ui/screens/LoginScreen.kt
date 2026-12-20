@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -40,8 +41,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +70,7 @@ import com.alphax.aiubportal.ui.components.rememberHapticController
 import kotlinx.coroutines.launch
 
 @Composable
-fun LoginScreen(vm: PortalViewModel) {
+fun LoginScreen(vm: PortalViewModel, onCancel: (() -> Unit)? = null) {
     val authState by vm.authenticator.authState.collectAsState()
     val settings by vm.settings.collectAsState()
     val haptics = rememberHapticController()
@@ -80,8 +81,6 @@ fun LoginScreen(vm: PortalViewModel) {
     var rememberCredentials by remember { mutableStateOf(true) }
     var revealPassword by remember { mutableStateOf(false) }
     var captchaInput by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) { vm.attemptAutoSignIn() }
 
     val busy = authState is PortalAuthState.Busy
     val challenge = authState as? PortalAuthState.ChallengeRequired
@@ -95,6 +94,14 @@ fun LoginScreen(vm: PortalViewModel) {
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (onCancel != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onCancel.invoke() }) {
+                    Icon(Icons.Default.ArrowBack, "Back to Offline Home")
+                }
+                TextButton(onClick = { onCancel.invoke() }) { Text("Offline Home") }
+            }
+        }
         Spacer(Modifier.height(20.dp))
 
         StaggeredAppear(0) {

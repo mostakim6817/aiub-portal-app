@@ -10,17 +10,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,7 +24,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,6 +81,7 @@ import com.alphax.aiubportal.ui.components.rememberHapticController
 import com.alphax.aiubportal.ui.portal.PortalWebSession
 import com.alphax.aiubportal.ui.screens.DownloadsTabScreen
 import com.alphax.aiubportal.ui.screens.LoginScreen
+import com.alphax.aiubportal.ui.screens.OfflineHomeScreen
 import com.alphax.aiubportal.ui.screens.PortalTabScreen
 import com.alphax.aiubportal.ui.screens.SettingsTabScreen
 import com.alphax.aiubportal.ui.theme.PortalTheme
@@ -104,6 +100,7 @@ class MainActivity : ComponentActivity() {
                 "light" -> false
                 else -> isSystemInDarkTheme()
             }
+            var showLogin by rememberSaveable { mutableStateOf(false) }
             val rootView = LocalView.current
             if (!rootView.isInEditMode) {
                 SideEffect {
@@ -114,23 +111,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+
+            LaunchedEffect(Unit) { vm.attemptAutoSignIn() }
+            LaunchedEffect(authState) {
+                if (authState is PortalAuthState.Authenticated) showLogin = false
+            }
+
             PortalTheme(themeMode = settings.themeMode, motionEnabled = settings.animationsEnabled) {
                 CompositionLocalProvider(LocalFeedbackHaptics provides settings.hapticsEnabled) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        AnimatedContent(
-                            targetState = authState is PortalAuthState.Authenticated,
-                            transitionSpec = {
-                                (fadeIn(tween(450)) + scaleIn(initialScale = 0.96f, animationSpec = tween(450)) +
-                                    slideInVertically(tween(450)) { it / 18 }) togetherWith fadeOut(tween(220))
-                            },
-                            label = "authShell"
-                        ) { authenticated ->
-                            if (authenticated) {
-                                AuthenticatedShell(vm, launchTab, isDark)
-                            } else {
-                                LoginScreen(vm)
-                            }
-                        }
+                        PortalShell(
+                            vm = vm,
+                            launchTab = launchTab,
+                            darkTheme = isDark,
+                            authState = authState,
+                            showLogin = showLogin,
+                            onShowLogin = { showLogin = true },
+                            onHideLogin = { showLogin = false }
+                        )
                     }
                 }
             }
@@ -147,7 +145,15 @@ private val appDestinations = listOf(
 )
 
 @Composable
-private fun AuthenticatedShell(vm: PortalViewModel, launchTab: String?, darkTheme: Boolean) {
+private fun PortalShell(
+    vm: PortalViewModel,
+    launchTab: String?,
+    darkTheme: Boolean,
+    authState: PortalAuthState,
+    showLogin: Boolean,
+    onShowLogin: () -> Unit,
+    onHideLogin: () -> Unit
+) {
     var selectedTab by rememberSaveable {
         mutableStateOf(if (launchTab == "downloads") "downloads" else "portal")
     }
@@ -157,20 +163,23 @@ private fun AuthenticatedShell(vm: PortalViewModel, launchTab: String?, darkThem
     val runningCount = downloads.count { it.phase == DownloadPhase.ACTIVE || it.phase == DownloadPhase.QUEUED }
     val overlayOpen by PortalWebSession.openNoticeOverlay.collectAsState()
     val bottomNavVisible by PortalWebSession.bottomBarVisible.collectAsState()
-    val renderBottomNav = selectedTab != "portal" || overlayOpen == null || bottomNavVisible
+    val showOnlinePortal by vm.showOnlinePortal.collectAsState()
+    val authenticated = authState is PortalAuthState.Authenticated
+    val renderBottomNav = !showLogin && (selectedTab != "portal" || overlayOpen == null || bottomNavVisible)
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         else if (Build.VERSION.SDK_INT == 28) permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
-
     LaunchedEffect(Unit) {
         vm.snackbarEvents.collect { snackbarHost.showSnackbar(it) }
     }
 
-    BackHandler(enabled = selectedTab != "portal") {
+    BackHandler(enabled = showLogin) { onHideLogin() }
+    BackHandler(enabled = selectedTab != "portal" && !showLogin) {
         selectedTab = "portal"
+        if (showOnlinePortal) vm.returnToLivePortalHome() else vm.showOfflineHome()
     }
 
     fun selectTab(destId: String) {
@@ -178,7 +187,7 @@ private fun AuthenticatedShell(vm: PortalViewModel, launchTab: String?, darkThem
         if (destId == "portal") {
             selectedTab = "portal"
             PortalWebSession.dismissNoticeOverlay()
-            PortalWebSession.returnToPortalHome()
+            if (showOnlinePortal) vm.returnToLivePortalHome() else vm.showOfflineHome()
             return
         }
         if (selectedTab != destId) selectedTab = destId
@@ -196,7 +205,7 @@ private fun AuthenticatedShell(vm: PortalViewModel, launchTab: String?, darkThem
                 Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
                     Column(Modifier.fillMaxWidth()) {
                         HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        Row(
+                        androidx.compose.foundation.layout.Row(
                             Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
@@ -252,21 +261,54 @@ private fun AuthenticatedShell(vm: PortalViewModel, launchTab: String?, darkThem
         }
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
-            PortalTabScreen(
-                vm = vm,
-                isActiveTab = selectedTab == "portal",
-                darkTheme = darkTheme,
-                onOpenSettings = {
-                    haptics.tick()
-                    selectedTab = "settings"
+            // Keep the authenticated WebView mounted behind Offline Home so its cookies,
+            // history, and portal session stay warm while the cached dashboard is visible.
+            if (authenticated) {
+                PortalTabScreen(
+                    vm = vm,
+                    isActiveTab = selectedTab == "portal" && showOnlinePortal && !showLogin,
+                    darkTheme = darkTheme,
+                    onOpenSettings = {
+                        haptics.tick()
+                        selectedTab = "settings"
+                    }
+                )
+            }
+
+            if (selectedTab == "portal") {
+                when {
+                    showLogin -> LoginScreen(vm, onCancel = onHideLogin)
+                    showOnlinePortal && authenticated -> Unit
+                    else -> OfflineHomeScreen(
+                        vm = vm,
+                        onSignIn = {
+                            haptics.tick()
+                            selectedTab = "portal"
+                            vm.showOfflineHome()
+                            onShowLogin()
+                        },
+                        onOpenLivePortal = {
+                            haptics.tick()
+                            vm.openOnlinePortalHome()
+                        }
+                    )
                 }
-            )
-            AnimatedVisibility(visible = selectedTab == "downloads", enter = fadeIn(tween(180)), exit = fadeOut(tween(140))) {
+            }
+
+            AnimatedVisibility(
+                visible = selectedTab == "downloads",
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(140))
+            ) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     DownloadsTabScreen(vm)
                 }
             }
-            AnimatedVisibility(visible = selectedTab == "settings", enter = fadeIn(tween(180)), exit = fadeOut(tween(140))) {
+            AnimatedVisibility(
+                visible = selectedTab == "settings",
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(140))
+            ) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     SettingsTabScreen(vm)
                 }

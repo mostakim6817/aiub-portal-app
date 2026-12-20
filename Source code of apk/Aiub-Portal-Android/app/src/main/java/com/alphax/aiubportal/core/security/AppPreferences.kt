@@ -107,6 +107,45 @@ class AppPreferences(context: Context) {
         get() = storage.getString("registrationHelperConfigJson", "").orEmpty()
         set(value) = storage.edit().putString("registrationHelperConfigJson", value).apply()
 
+    var cachedProfileStudentId: String
+        get() = storage.getString("cachedProfileStudentId", "").orEmpty()
+        private set(value) = storage.edit().putString("cachedProfileStudentId", value).apply()
+
+    var cachedProfileFullName: String
+        get() = storage.getString("cachedProfileFullName", "").orEmpty()
+        private set(value) = storage.edit().putString("cachedProfileFullName", value).apply()
+
+    var cachedProfileAvatarJpegBase64: String
+        get() = storage.getString("cachedProfileAvatarJpegBase64", "").orEmpty()
+        private set(value) = storage.edit().putString("cachedProfileAvatarJpegBase64", value).apply()
+
+    var lastPortalStudentId: String
+        get() = storage.getString("lastPortalStudentId", "").orEmpty()
+        set(value) = storage.edit().putString("lastPortalStudentId", value.trim()).apply()
+
+    var pendingCachedHomeStudentId: String
+        get() = storage.getString("pendingCachedHomeStudentId", "").orEmpty()
+        set(value) = storage.edit().putString("pendingCachedHomeStudentId", value.trim()).apply()
+
+    fun saveCachedProfile(studentId: String, fullName: String, avatarJpegBase64: String?) {
+        storage.edit()
+            .putString("cachedProfileStudentId", studentId.trim())
+            .putString("cachedProfileFullName", fullName.trim())
+            .putString("cachedProfileAvatarJpegBase64", avatarJpegBase64.orEmpty())
+            .putString("lastPortalStudentId", studentId.trim())
+            .apply()
+    }
+
+    fun clearCachedProfile() {
+        storage.edit()
+            .remove("cachedProfileStudentId")
+            .remove("cachedProfileFullName")
+            .remove("cachedProfileAvatarJpegBase64")
+            .remove("lastPortalStudentId")
+            .remove("pendingCachedHomeStudentId")
+            .apply()
+    }
+
     fun readModuleToggles(): Map<String, Boolean> {
         val raw = storage.getString("aiubPlusFeaturesJson", "{}") ?: "{}"
         val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }

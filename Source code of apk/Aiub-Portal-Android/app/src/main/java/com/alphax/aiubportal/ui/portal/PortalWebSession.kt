@@ -24,6 +24,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.alphax.aiubportal.core.model.NoticeEntry
+import com.alphax.aiubportal.core.offline.isSafeStudentPortalPath
 import com.alphax.aiubportal.core.network.PortalSessionClient
 import com.alphax.aiubportal.core.registration.RegistrationHelperConfigParser
 import com.alphax.aiubportal.core.registration.RegistrationHelperCourse
@@ -211,6 +212,7 @@ object PortalWebSession {
     val topBarVisible = MutableStateFlow(true)
     val bottomBarVisible = MutableStateFlow(true)
     val openNoticeOverlay = MutableStateFlow<Pair<String, String>?>(null)
+    val offlineActionOpen = MutableStateFlow(false)
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val registrationHelperHandler = Handler(Looper.getMainLooper())
@@ -844,7 +846,42 @@ object PortalWebSession {
         }
     }
 
+    /** Opens a same-origin Student route in the already-authenticated WebView session. */
+    fun openPortalAction(portalPath: String): Boolean {
+        val rawPath = portalPath.trim()
+        if (!isSafeStudentPortalPath(rawPath)) return false
+        val target = Uri.parse(PortalSessionClient.resolvePortalUrl(rawPath))
+        val targetPath = target.encodedPath.orEmpty()
+        if (!target.host.equals("portal.aiub.edu", ignoreCase = true) ||
+            !isSafeStudentPortalPath(targetPath)
+        ) return false
+        val webView = activeWebView ?: return false
+        offlineActionOpen.value = true
+        topBarVisible.value = true
+        lastBarAnimMillis = System.currentTimeMillis()
+        webView.post { webView.loadUrl(target.toString()) }
+        return true
+    }
+
+    fun handlePortalBack() {
+        val webView = activeWebView ?: return
+        if (offlineActionOpen.value) {
+            returnToPortalHome()
+        } else if (webView.canGoBack()) {
+            webView.goBack()
+        }
+    }
+
+    fun reloadPortalHomeForPendingAction() {
+        val webView = activeWebView ?: return
+        webView.post {
+            val urlNow = webView.url ?: activeUrl.value
+            if (isHomeDashboardUrl(urlNow)) webView.reload() else returnToPortalHome()
+        }
+    }
+
     fun returnToPortalHome() {
+        offlineActionOpen.value = false
         if (registrationHelperState.value.running) {
             stopRegistrationHelperInternal("Stopped because you returned to the portal home page. Existing selections were left in place.")
         }
@@ -1156,6 +1193,7 @@ object PortalWebSession {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 errorText.value = null
+                initialLoadComplete.value = false
                 loadFraction.value = 0.05f
                 if (registrationHelperState.value.running) {
                     swipeRefreshLocked = true
@@ -1366,6 +1404,7 @@ object PortalWebSession {
         topBarVisible.value = true
         bottomBarVisible.value = true
         openNoticeOverlay.value = null
+        offlineActionOpen.value = false
         lastBarAnimMillis = 0L
     }
 
@@ -1387,7 +1426,8 @@ fun isHomeDashboardUrl(url: String): Boolean {
     return path.isEmpty() ||
         path == "/student" ||
         path == "/student/home" ||
-        path.startsWith("/student/home/index")
+        path == "/student/home/index" ||
+        path.startsWith("/student/home/index/")
 }
 
 fun resolveSectionTitle(url: String, fallbackTitle: String): String {
