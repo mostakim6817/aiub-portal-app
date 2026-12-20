@@ -71,7 +71,8 @@ fun OfflineHomeScreen(
     onSignIn: () -> Unit,
     onOpenLivePortal: () -> Unit
 ) {
-    val snapshot by vm.offlineHomeSnapshot.collectAsState()
+    val snapshotState by vm.offlineHomeSnapshot.collectAsState()
+    val snapshot = snapshotState
     val profile by vm.profile.collectAsState()
     val homeState by vm.offlineHomeState.collectAsState()
     val pendingAction by vm.pendingActionTitle.collectAsState()

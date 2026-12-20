@@ -74,6 +74,7 @@ jobs:
           retention-days: 14
 
       - name: Restore release signing key
+        id: restore_release_key
         working-directory: Source code of apk/Aiub-Portal-Android
         run: |
           unzip -p "${GITHUB_WORKSPACE}/previous Workspace/Aiub-Portal-v1.0.0-Source.zip" \
@@ -81,10 +82,12 @@ jobs:
           test -s alphax-release.keystore
 
       - name: Build signed release APK
+        id: release_build
         working-directory: Source code of apk/Aiub-Portal-Android
         run: ./gradlew --no-daemon :app:assembleRelease
 
       - name: Verify APK signatures
+        id: verify_signatures
         working-directory: Source code of apk/Aiub-Portal-Android
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
@@ -113,6 +116,9 @@ jobs:
         working-directory: Source code of apk/Aiub-Portal-Android
         env:
           DEBUG_BUILD_OUTCOME: ${{ steps.debug_build.outcome }}
+          RESTORE_SIGNING_OUTCOME: ${{ steps.restore_release_key.outcome }}
+          RELEASE_BUILD_OUTCOME: ${{ steps.release_build.outcome }}
+          SIGNATURE_VERIFY_OUTCOME: ${{ steps.verify_signatures.outcome }}
           UNIT_TESTS_OUTCOME: ${{ steps.unit_tests.outcome }}
         shell: bash
         run: |
@@ -143,10 +149,13 @@ jobs:
           PY
           cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt"
           cat "$GITHUB_WORKSPACE/artifacts/test-results-summary.txt" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$DEBUG_BUILD_OUTCOME" != "success" || "$UNIT_TESTS_OUTCOME" != "success" ]]; then
+          if [[ "$DEBUG_BUILD_OUTCOME" != "success" || "$RESTORE_SIGNING_OUTCOME" != "success" || "$RELEASE_BUILD_OUTCOME" != "success" || "$SIGNATURE_VERIFY_OUTCOME" != "success" || "$UNIT_TESTS_OUTCOME" != "success" ]]; then
             {
               echo "APK build diagnostics for run $GITHUB_RUN_ID ($GITHUB_SHA)"
               echo "Debug build outcome: $DEBUG_BUILD_OUTCOME"
+              echo "Signing-key restore outcome: $RESTORE_SIGNING_OUTCOME"
+              echo "Release build outcome: $RELEASE_BUILD_OUTCOME"
+              echo "Signature verification outcome: $SIGNATURE_VERIFY_OUTCOME"
               echo "Unit test outcome: $UNIT_TESTS_OUTCOME"
               for log in "$RUNNER_TEMP/gradle-debug.log" "$RUNNER_TEMP/gradle-tests.log"; do
                 if [[ -f "$log" ]]; then
@@ -178,7 +187,7 @@ jobs:
           retention-days: 14
 
       - name: Copy APKs to workspace deliverables
-        if: always()
+        if: success()
         shell: bash
         run: |
           mkdir -p artifacts
@@ -204,17 +213,23 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if compgen -G 'artifacts/*.apk' >/dev/null; then
             git add -f artifacts/*.apk
+          else
+            git add -u -- artifacts/Aiub-Portal-v1.0.1-debug.apk artifacts/Aiub-Portal-v1.0.1-release.apk
           fi
           git add -f -A artifacts/test-results/
           if [[ -f artifacts/test-results-summary.txt ]]; then
             git add -f artifacts/test-results-summary.txt
           fi
-          if [[ -f artifacts/gradle-failure-summary.txt ]]; then
-            git add -f artifacts/gradle-failure-summary.txt
+          if [[ -f artifacts/gradle-failure-summary.txt ]] || git ls-files --error-unmatch artifacts/gradle-failure-summary.txt >/dev/null 2>&1; then
+            git add -f -A -- artifacts/gradle-failure-summary.txt
           fi
           if git diff --cached --quiet; then
             echo 'APK deliverables are unchanged.'
             exit 0
           fi
-          git commit -m 'build: add AIUB Portal v1.0.1 APKs'
+          if compgen -G 'artifacts/*.apk' >/dev/null; then
+            git commit -m 'build: add AIUB Portal v1.0.1 APKs'
+          else
+            git commit -m 'ci: record Android build diagnostics'
+          fi
           git push origin "HEAD:${GITHUB_REF}"
